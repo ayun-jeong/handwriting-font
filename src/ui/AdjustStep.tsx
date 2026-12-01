@@ -115,15 +115,15 @@ export default function AdjustStep({ project, update, family, building, counts, 
     return next
   })
 
-  const changeWeights = (delta: number) => {
+  const changeSensitivity = (delta: number) => {
     if (!selected?.size) return
     update((p) => {
       const glyphs = { ...p.glyphs }
       for (const char of selected) {
         const glyph = glyphs[char]
         if (!glyph) continue
-        const value = delta === 0 ? 0 : Math.max(-3, Math.min(3, (glyph.weightOffset ?? 0) + delta))
-        glyphs[char] = { ...glyph, weightOffset: value }
+        const value = delta === 0 ? undefined : Math.max(-3, Math.min(3, (glyph.sensitivity ?? p.settings.sensitivity) + delta))
+        glyphs[char] = { ...glyph, sensitivity: value }
       }
       return { ...p, glyphs }
     })
@@ -223,13 +223,13 @@ export default function AdjustStep({ project, update, family, building, counts, 
           onClick={() => setSelected(selected ? null : new Set())}>{selected ? '선택 종료' : '여러 글자 선택'}</button>
         {selected && <>
           <strong aria-live="polite">{selected.size}개 선택</strong>
-          <div className="bulk-weights" role="group" aria-label="선택한 글자 획 굵기">
-            <span>획 굵기</span>
+          <div className="bulk-sensitivity" role="group" aria-label="선택한 글자 연한 획 살리기">
+            <span>연한 획 살리기</span>
             {[-2, -1, 1, 2].map((delta) => (
               <button key={delta} type="button" className="chip" disabled={!selected.size}
-                onClick={() => changeWeights(delta)}>{signed(delta)}</button>
+                onClick={() => changeSensitivity(delta)}>{signed(delta)}</button>
             ))}
-            <button type="button" className="ghost small" disabled={!selected.size} onClick={() => changeWeights(0)}>기본 굵기</button>
+            <button type="button" className="ghost small" disabled={!selected.size} onClick={() => changeSensitivity(0)}>전체 설정 따르기</button>
           </div>
         </>}
       </div>
@@ -244,7 +244,7 @@ export default function AdjustStep({ project, update, family, building, counts, 
                 onClick={() => selected ? toggleGlyph(g.char) : setEditing(g.char)} aria-label={`${jamo ? jamoLabel(g.char) : g.char} ${selected ? '선택' : '고치기'}`}>
                 <GlyphTile glyph={g} settings={s} adjust={adj} auto={auto.get(g.char)} />
                 <span className="tile-char">{jamo ? jamoLabel(g.char) : g.char}</span>
-                {selected && <span className="tile-weight">{signed(g.weightOffset ?? 0)}</span>}
+                {selected && <span className="tile-sensitivity">{signed(g.sensitivity ?? s.sensitivity)}</span>}
                 {selected?.has(g.char) && <span className="tile-check" aria-hidden="true">✓</span>}
                 {!selected && changed && !adj.off && <span className="tile-dot" aria-label="고친 글자" />}
               </button>

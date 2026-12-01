@@ -220,10 +220,10 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 .size span { font-size: 0.8rem; color: var(--muted); }
 .size.on { border-color: var(--guide); background: var(--guide-wash); }
 
-.bulk-tools, .bulk-weights { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem; }
+.bulk-tools, .bulk-sensitivity { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem; }
 .bulk-tools { position: sticky; top: 0; z-index: 2; width: fit-content; max-width: 100%; margin-block: .65rem; }
 .bulk-tools.active { padding: .5rem; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); }
 .tile[aria-pressed=true] { outline: 2px solid var(--guide-ink); outline-offset: -2px; background: var(--guide-wash); }
-.tile-check, .tile-weight { position: absolute; right: .15rem; font: 700 .72rem/1.25 var(--font-ui); padding: 0 .2rem; border-radius: .2rem; }
+.tile-check, .tile-sensitivity { position: absolute; right: .15rem; font: 700 .72rem/1.25 var(--font-ui); padding: 0 .2rem; border-radius: .2rem; }
 .tile-check { top: .15rem; background: var(--guide-ink); color: var(--paper); }
-.tile-weight { bottom: .15rem; background: var(--paper); color: var(--ink); }
+.tile-sensitivity { bottom: .15rem; background: var(--paper); color: var(--ink); }
