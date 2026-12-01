@@ -36,6 +36,7 @@ type Props = {
   photos: PhotoItem[]
   setPhotos: Dispatch<SetStateAction<PhotoItem[]>>
   update: Update
+  sensitivity: number
   weight: number
   counts: Counts
   onNext: () => void
@@ -49,7 +50,7 @@ const FAIL: Record<string, (markers: number) => string> = {
   page: () => '이 사이트에서 받은 템플릿이 아닌 것 같아요.',
 }
 
-export default function PhotosStep({ photos, setPhotos, update, weight, counts, onNext }: Props) {
+export default function PhotosStep({ photos, setPhotos, update, weight, sensitivity, counts, onNext }: Props) {
   const [dragging, setDragging] = useState(false)
   const pick = useRef<HTMLInputElement>(null)
   const camera = useRef<HTMLInputElement>(null)
@@ -116,14 +117,14 @@ export default function PhotosStep({ photos, setPhotos, update, weight, counts, 
   /** Scan one page image and add what was read to the project. */
   async function scan(id: number, bitmap: ImageBitmap) {
     try {
-      const res = await request({ t: 'scan', bitmap, weight }, [bitmap], (done) => patch(id, { progress: done }))
+      const res = await request({ t: 'scan', bitmap, weight, sensitivity }, [bitmap], (done) => patch(id, { progress: done }))
       if (res.t !== 'scanned') throw new Error('unexpected reply')
       if (!res.ok) {
         patch(id, { status: 'error', message: FAIL[res.reason](res.markers) })
         return
       }
       const add: Record<string, GlyphRec> = {}
-      for (const g of res.glyphs) add[g.char] = { char: g.char, kind: g.kind, crop: g.crop, ink: res.ink, guide: res.guide, outlines: g.outlines, page: res.page.id }
+      for (const g of res.glyphs) add[g.char] = { char: g.char, kind: g.kind, crop: g.crop, ink: res.ink, guide: res.guide, tracedSensitivity: sensitivity, tracedWeight: weight, outlines: g.outlines, page: res.page.id }
       update((p) => refit({ ...p, glyphs: { ...p.glyphs, ...add } }))
       patch(id, {
         status: 'done', pageTitle: res.page.title, pageId: res.page.id, seen: res.seen, found: res.glyphs.length, total: res.visible, pageCells: res.total,

@@ -15,6 +15,7 @@ type Props = {
   /** Offset from autoAlign. */
   auto: number
   /** Stroke weight the glyph's outlines are traced at. */
+  onSensitivity: (value: number | undefined) => void
   weight: number
   family: string | null
   tool: Tool
@@ -31,6 +32,7 @@ type Props = {
 /** Opened per glyph (the parent keys it by the glyph), so the undo history belongs to one glyph. */
 export default function GlyphEditor(props: Props) {
   const { glyph, order, settings, adjust, auto, weight, family, tool, setTool, brush, setBrush, onChange, onStrokes, onGo, onClose } = props
+  const sensitivity = glyph.sensitivity ?? settings.sensitivity
   const dialog = useRef<HTMLDivElement>(null)
   const [base, setBase] = useState<{ mask: Uint8Array | null; w: number } | null>(null)
   const [past, setPast] = useState<Stroke[][]>([])
@@ -43,11 +45,11 @@ export default function GlyphEditor(props: Props) {
   // the scanner's own ink mask, which the hand corrections are painted over
   useEffect(() => {
     let gone = false
-    void request({ t: 'mask', weight, crop: glyph.crop, ink: glyph.ink, guide: glyph.guide }).then((r) => {
+    void request({ t: 'mask', weight, sensitivity, crop: glyph.crop, ink: glyph.ink, guide: glyph.guide }).then((r) => {
       if (!gone && r.t === 'masked') setBase({ mask: r.mask, w: r.w })
     })
     return () => { gone = true }
-  }, [glyph.crop, glyph.ink, glyph.guide, weight])
+  }, [glyph.crop, glyph.ink, glyph.guide, weight, sensitivity])
 
   const save = (s: Stroke[]) => {
     setPast((h) => [...h, strokes])
@@ -121,10 +123,18 @@ export default function GlyphEditor(props: Props) {
           </figure>
           <figure>
             <GlyphTile glyph={glyph} settings={settings} adjust={adjust} auto={auto} className="crop result" />
-            <figcaption>{jamo ? '조합에 쓰일 모양(연한 부분 = 나머지 자모 자리)' : '폰트에 들어갈 모양(옅은 띠 = 글자 폭)'}</figcaption>
+            <figcaption>{jamo ? '인식한 자모 · 아래 예시 글자에서 조합 후 굵기를 확인하세요.' : '폰트에 들어갈 모양(옅은 띠 = 글자 폭)'}</figcaption>
           </figure>
         </div>
 
+        <div className="slider">
+          <label htmlFor="ge-sensitivity">연한 획 살리기</label>
+          <input id="ge-sensitivity" type="range" min={-3} max={3} step={1} value={sensitivity}
+            onChange={(e) => props.onSensitivity(Number(e.target.value))} />
+          <output htmlFor="ge-sensitivity">{sensitivity > 0 ? '+' : ''}{sensitivity}</output>
+        </div>
+        <p className="hint">오른쪽으로 움직이면 사진에 연하게 남은 획까지 읽어요. {glyph.sensitivity === undefined
+          ? '전체 설정 사용 중' : <button type="button" className="ghost small" onClick={() => props.onSensitivity(undefined)}>전체 설정 따르기</button>}</p>
         <div className="brush" role="toolbar" aria-label="모양 고치기">
           <button type="button" id="ge-draw" className={`chip${tool === 'draw' ? ' on' : ''}`} aria-pressed={tool === 'draw'} onClick={() => setTool(tool === 'draw' ? null : 'draw')}>그리기</button>
           <button type="button" id="ge-erase" className={`chip${tool === 'erase' ? ' on' : ''}`} aria-pressed={tool === 'erase'} onClick={() => setTool(tool === 'erase' ? null : 'erase')}>지우기</button>
@@ -135,7 +145,7 @@ export default function GlyphEditor(props: Props) {
           <button type="button" className="ghost small" disabled={!strokes.length} onClick={() => save([])}>모양 원래대로</button>
         </div>
         {!glyph.outlines.length && (
-          <p className="hint warn">모양을 다 지웠어요. 이 글자는 폰트에서 빠지고, 자모로 조합할 수 있으면 조합한 글자가 대신 들어가요.</p>
+          <p className="hint warn">현재 설정에서 남은 획이 없어요. 이 글자는 폰트에서 빠지고, 자모로 조합할 수 있으면 조합한 글자가 대신 들어가요.</p>
         )}
 
         <p className="in-context" style={{ fontFamily: family ? `"${family}", var(--font-ui)` : undefined }}>

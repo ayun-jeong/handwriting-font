@@ -81,7 +81,7 @@ self.onmessage = async (e: MessageEvent<EngineRequest>) => {
         post({ t: 'scanned', id: msg.id, ok: false, reason: scan.reason, markers: scan.markers.length })
         return
       }
-      const { glyphs, empties } = traceCells(cv, scan, msg.weight, progress)
+      const { glyphs, empties } = traceCells(cv, scan, msg.weight, progress, msg.sensitivity)
       const check = await checkImage(scan.overview, scan.page.layout, new Set(glyphs.map((g) => g.index)), scan.visible)
       const out: ScannedGlyph[] = glyphs.map((g) => ({ index: g.index, char: g.char, kind: g.kind, crop: g.crop, outlines: g.outlines }))
       post({
@@ -95,7 +95,7 @@ self.onmessage = async (e: MessageEvent<EngineRequest>) => {
     if (msg.t === 'retrace') {
       const W = CROP * UPSAMPLE
       const items = msg.items.map((it) => {
-        let mask = extractMask(cv, it.crop, it.ink, msg.weight, it.guide)
+        let mask = extractMask(cv, it.crop, it.ink, msg.weight, it.guide, it.sensitivity)
         if (it.strokes?.length) {
           mask ??= new Uint8Array(W * W)
           paintStrokes(mask, W, it.strokes)
@@ -105,7 +105,7 @@ self.onmessage = async (e: MessageEvent<EngineRequest>) => {
       post({ t: 'retraced', id: msg.id, items })
     }
     if (msg.t === 'mask') {
-      const mask = extractMask(cv, msg.crop, msg.ink, msg.weight, msg.guide)
+      const mask = extractMask(cv, msg.crop, msg.ink, msg.weight, msg.guide, msg.sensitivity)
       post({ t: 'masked', id: msg.id, mask, w: CROP * UPSAMPLE }, mask ? [mask.buffer as ArrayBuffer] : [])
     }
   } catch (err) {

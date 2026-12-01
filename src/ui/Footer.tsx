@@ -4,6 +4,7 @@ const LICENSES: [string, string, string][] = [
   ['OpenCV.js (@techstark/opencv-js)', 'Apache-2.0', 'https://github.com/TechStark/opencv-js'],
   ['fonteditor-core', 'MIT', 'https://github.com/kekee000/fonteditor-core'],
   ['opentype.js', 'MIT', 'https://github.com/opentypejs/opentype.js'],
+  ['Clipper', 'Boost Software License 1.0', 'https://sourceforge.net/projects/jsclipper/'],
   ['fit-curve', 'MIT', 'https://github.com/soswow/fit-curves'],
   ['pdf-lib', 'MIT', 'https://github.com/Hopding/pdf-lib'],
   ['pdf.js', 'Apache-2.0', 'https://github.com/mozilla/pdf.js'],

@@ -25,3 +25,8 @@ rect(65, 80, 15, 12, 0)
 const gap = extractMask(cv, crop, 0.65, 0, 0.31)!
 assert.equal(maskToOutlines(cv, gap, 'hangul').length, 2, 'real gap must stay open')
 console.log('PASS: faded stem, crossing guide, detached noise, real gap')
+
+rect(70, 68, 6, 39, 72)
+const sample = (level: number) => extractMask(cv, crop, 0.65, 0, 0.31, level)![(95 * UPSAMPLE) * CROP * UPSAMPLE + 73 * UPSAMPLE]
+assert.equal(sample(0), 0)
+assert(sample(2), 'raising ink sensitivity should recover the faint section')

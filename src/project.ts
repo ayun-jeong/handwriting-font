@@ -15,6 +15,11 @@ export type GlyphRec = {
   /** Ink level of the page it came from, and how dark its printed guides came out. */
   ink: number
   guide?: number
+  /** Undefined follows the project-wide ink sensitivity. */
+  sensitivity?: number
+  tracedSensitivity?: number
+  tracedWeight?: number
+  needsTrace?: boolean
   outlines: Outline[]
   page: string
   /** Hand corrections painted in the glyph editor, applied over the scanned ink on every re-trace. */

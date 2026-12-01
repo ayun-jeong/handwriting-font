@@ -7,7 +7,7 @@ import { buildGlyphSet } from '../core/glyphset.ts'
 import type { Project } from '../project.ts'
 import { download } from './download.ts'
 
-type Props = { project: Project; update: Update; family: string | null; counts: Counts; sample: string }
+type Props = { tracing: boolean; project: Project; update: Update; family: string | null; counts: Counts; sample: string }
 type Format = 'ttf' | 'otf' | 'woff2'
 type Scope = 'all' | 'ks'
 
@@ -17,7 +17,7 @@ const FORMATS: { f: Format; title: string; desc: string; mime: string }[] = [
   { f: 'woff2', title: 'WOFF2', desc: '웹사이트에 쓸 때. 설치용은 아니에요.', mime: 'font/woff2' },
 ]
 
-export default function ExportStep({ project, update, family, counts, sample }: Props) {
+export default function ExportStep({ tracing, project, update, family, counts, sample }: Props) {
   const [busy, setBusy] = useState<Format | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [scope, setScope] = useState<Scope>('all')
@@ -98,9 +98,10 @@ export default function ExportStep({ project, update, family, counts, sample }: 
         </div>
       </div>
 
+      {tracing && <p role="status">글씨 인식 설정을 반영하고 있어요.</p>}
       <div className="formats">
         {FORMATS.map((x) => (
-          <button key={x.f} type="button" className={x.f === 'ttf' ? 'primary format' : 'secondary format'} disabled={busy !== null || !counts.total} onClick={() => void make(x.f)}>
+          <button key={x.f} type="button" className={x.f === 'ttf' ? 'primary format' : 'secondary format'} disabled={tracing || busy !== null || !counts.total} onClick={() => void make(x.f)}>
             <span className="format-t">{busy === x.f ? '만드는 중…' : `${x.title} 내려받기`}</span>
             <span className="format-d">{x.desc}</span>
           </button>

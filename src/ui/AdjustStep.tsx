@@ -3,7 +3,6 @@ import type { Counts, Update } from '../App.tsx'
 import type { Stroke } from '../core/brush.ts'
 import { isJamoKey, isSyllable, jamoLabel } from '../core/compose.ts'
 import { DEFAULT_SETTINGS, NO_ADJUST, autoAlign, type Settings } from '../core/layout.ts'
-import { request } from '../engine.ts'
 import type { GlyphRec, Project } from '../project.ts'
 import GlyphEditor from './GlyphEditor.tsx'
 import GlyphTile from './GlyphTile.tsx'
@@ -42,6 +41,11 @@ const GROUPS: { title: string; note?: string; items: SliderDef[] }[] = [
     items: [{ key: 'align', label: '위아래 맞춤', min: 0, max: 1, step: 0.05, fmt: pct }],
   },
   {
+    title: '글씨 인식',
+    note: '획이 끊기면 오른쪽으로, 종이 얼룩까지 보이면 왼쪽으로 움직이세요. 개별 값을 정한 글자는 그 값을 사용해요.',
+    items: [{ key: 'sensitivity', label: '연한 획 살리기', min: -3, max: 3, step: 1, fmt: signed }],
+  },
+  {
     title: '굵기',
     note: '가는 펜이라 얇게 나왔다면 올리고, 번져서 뭉쳤다면 내려 보세요.',
     items: [{ key: 'weight', label: '획 굵기', min: -3, max: 3, step: 1, fmt: signed }],
@@ -55,7 +59,7 @@ const GROUPS: { title: string; note?: string; items: SliderDef[] }[] = [
   },
   {
     title: '조합한 한글',
-    note: '자모로 만든 글자를 직접 쓴 글자와 맞춰요. 크기는 처음에 같은 글자끼리 비교해 자동으로 맞춰 둬요.',
+    note: '같은 음절이 3개 이상 있으면 직접 쓴 글자에 맞춰 조합 글자의 획 굵기도 자동으로 조절해요. 크기는 처음에 같은 글자끼리 비교해 자동으로 맞춰 둬요.',
     items: [
       { key: 'composedScale', label: '크기', min: 0.6, max: 1.6, step: 0.01, fmt: pct },
       { key: 'composedShift', label: '높이', min: -200, max: 200, step: 5, fmt: signed },
@@ -98,16 +102,9 @@ export default function AdjustStep({ project, update, family, building, counts, 
   // the same per-glyph line-up offsets the font build uses, so tiles show what the font will look like
   const auto = useMemo(() => autoAlign(Object.values(project.glyphs).filter((g) => !isJamoKey(g.char))), [project.glyphs])
 
-  // hand corrections: saved at once, then the glyph is re-traced with them (a newer edit wins over a late result)
+  // Persist brush strokes along with the pending trace, including if the user reloads.
   const setStrokes = (char: string, strokes: Stroke[]) => {
-    const g = project.glyphs[char]
-    if (!g) return
-    update((p) => ({ ...p, glyphs: { ...p.glyphs, [char]: { ...p.glyphs[char], strokes } } }))
-    void request({ t: 'retrace', weight: project.tracedWeight, items: [{ key: char, kind: g.kind, crop: g.crop, ink: g.ink, guide: g.guide, strokes }] }).then((res) => {
-      if (res.t !== 'retraced') return
-      const outlines = res.items[0]?.outlines ?? []
-      update((p) => (p.glyphs[char]?.strokes === strokes ? { ...p, glyphs: { ...p.glyphs, [char]: { ...p.glyphs[char], outlines } } } : p))
-    })
+    update((p) => ({ ...p, glyphs: { ...p.glyphs, [char]: { ...p.glyphs[char], strokes, needsTrace: true } } }))
   }
 
   const s = project.settings
@@ -202,7 +199,7 @@ export default function AdjustStep({ project, update, family, building, counts, 
       <ul className="grid">
         {list.map((g) => {
           const adj = project.adjust[g.char] ?? NO_ADJUST
-          const changed = adj.dx || adj.dy || adj.scale !== 1 || !!g.strokes?.length
+          const changed = adj.dx || adj.dy || adj.scale !== 1 || !!g.strokes?.length || g.sensitivity !== undefined
           const jamo = isJamoKey(g.char)
           return (
             <li key={g.char}>
@@ -229,7 +226,8 @@ export default function AdjustStep({ project, update, family, building, counts, 
           settings={s}
           adjust={project.adjust[editing] ?? NO_ADJUST}
           auto={auto.get(editing) ?? 0}
-          weight={project.tracedWeight}
+          weight={s.weight}
+          onSensitivity={(value) => update((p) => ({ ...p, glyphs: { ...p.glyphs, [editing]: { ...p.glyphs[editing], sensitivity: value } } }))}
           family={family}
           tool={tool}
           setTool={setTool}

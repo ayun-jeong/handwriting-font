@@ -27,7 +27,8 @@ export default function App() {
   const [loaded, setLoaded] = useState(false)
   const [step, setStep] = useState<Step>(1)
   const [photos, setPhotos] = useState<PhotoItem[]>([])
-  const [reweighing, setReweighing] = useState(false)
+  const [traceError, setTraceError] = useState('')
+  const [retry, setRetry] = useState(0)
   const [previewText, setPreviewText] = useState<string | null>(null)
 
   useEffect(() => {
@@ -48,32 +49,41 @@ export default function App() {
 
   const update: Update = useCallback((fn) => setProject((p) => fn(p)), [])
 
-  // weight changes re-trace every glyph from its stored crop
-  const { weight } = project.settings
+  const { weight, sensitivity } = project.settings
   const { traceVersion, tracedWeight, glyphs } = project
+  const pending = useMemo(() => Object.values(glyphs).filter((g) =>
+    g.needsTrace || traceVersion !== TRACE_VERSION || (g.tracedWeight ?? tracedWeight) !== weight ||
+    (g.tracedSensitivity ?? 0) !== (g.sensitivity ?? sensitivity)
+  ), [glyphs, traceVersion, tracedWeight, weight, sensitivity])
+
   useEffect(() => {
-    if ((weight === tracedWeight && traceVersion === TRACE_VERSION) || !Object.keys(glyphs).length) return
+    if (!pending.length) return
     let cancelled = false
-    const t = setTimeout(async () => {
-      setReweighing(true)
+    const timer = setTimeout(async () => {
+      setTraceError('')
       try {
-        const items = Object.values(glyphs).map((g) => ({ key: g.char, kind: g.kind, crop: g.crop, ink: g.ink, guide: g.guide, strokes: g.strokes }))
-        const res = await request({ t: 'retrace', weight, items })
-        if (cancelled || res.t !== 'retraced') return
-        const outlines = new Map(res.items.map((i) => [i.key, i.outlines]))
-        setProject((p) => {
-          if (p.glyphs !== glyphs || p.settings.weight !== weight) return p
-          const next = { ...p.glyphs }
-          // an empty result keeps the old shape, unless the user erased the glyph on purpose
-          for (const [k, o] of outlines) if (next[k] && (o.length || next[k].strokes?.length)) next[k] = { ...next[k], outlines: o }
-          return { ...p, glyphs: next, tracedWeight: weight, traceVersion: TRACE_VERSION }
-        })
-      } finally {
-        if (!cancelled) setReweighing(false)
+        const next = { ...glyphs }
+        // Small batches let a newer slider movement interrupt a long project-wide trace.
+        for (let i = 0; i < pending.length; i += 32) {
+          const items = pending.slice(i, i + 32).map((g) => ({
+            key: g.char, kind: g.kind, crop: g.crop, ink: g.ink, guide: g.guide,
+            sensitivity: g.sensitivity ?? sensitivity, strokes: g.strokes,
+          }))
+          const res = await request({ t: 'retrace', weight, items })
+          if (cancelled || res.t !== 'retraced') return
+          for (const { key, outlines } of res.items) {
+            const g = glyphs[key]
+            next[key] = { ...g, outlines, tracedWeight: weight, tracedSensitivity: g.sensitivity ?? sensitivity, needsTrace: false }
+          }
+        }
+        setProject((p) => p.glyphs === glyphs && p.settings.weight === weight && p.settings.sensitivity === sensitivity
+          ? { ...p, glyphs: next, tracedWeight: weight, traceVersion: TRACE_VERSION } : p)
+      } catch {
+        if (!cancelled) setTraceError('글씨를 다시 읽지 못했어요.')
       }
-    }, 300)
-    return () => { cancelled = true; clearTimeout(t) }
-  }, [weight, tracedWeight, traceVersion, glyphs])
+    }, 160)
+    return () => { cancelled = true; clearTimeout(timer) }
+  }, [pending, glyphs, weight, sensitivity, retry])
 
   const sources: SourceGlyph[] = useMemo(
     () => Object.values(project.glyphs).map((g) => ({ key: g.char, kind: g.kind, outlines: g.outlines })),
@@ -125,18 +135,19 @@ export default function App() {
       </header>
 
       <main>
+        {traceError && pending.length > 0 && <p role="alert">{traceError} <button onClick={() => setRetry((n) => n + 1)}>다시 시도</button></p>}
         {step === 1 && <TemplateStep onNext={() => setStep(2)} />}
         {step === 2 && (
-          <PhotosStep photos={photos} setPhotos={setPhotos} update={update} weight={project.tracedWeight} counts={counts} onNext={() => setStep(3)} />
+          <PhotosStep photos={photos} setPhotos={setPhotos} update={update} weight={weight} sensitivity={sensitivity} counts={counts} onNext={() => setStep(3)} />
         )}
         {step === 3 && (
           <AdjustStep
-            project={project} update={update} family={live.family} building={live.building || reweighing} counts={counts}
+            project={project} update={update} family={live.family} building={live.building || pending.length > 0} counts={counts}
             written={available.written} composable={available.composable} text={text} setText={setPreviewText}
             onAdd={() => setStep(2)} onNext={() => setStep(4)}
           />
         )}
-        {step === 4 && <ExportStep project={project} update={update} family={live.family} counts={counts} sample={sampleText(have)} />}
+        {step === 4 && <ExportStep tracing={pending.length > 0} project={project} update={update} family={live.family} counts={counts} sample={sampleText(have)} />}
       </main>
 
       <Footer onRestart={restart} hasWork={counts.total > 0} />

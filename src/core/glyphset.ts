@@ -4,6 +4,7 @@
 // Assembled syllables are TrueType composites that reference the jamo variant glyphs, which keeps a full
 // 11,172-syllable font small (a few hundred KB instead of several MB).
 import { ALL_SYLLABLES, isJamoKey, isSyllable, resolveVariants, syllableParts, type Rect, type VariantId } from './compose.ts'
+import { matchedRadius, matchStroke } from './strokeWidth.ts'
 import type { Kind, Pt } from './geometry.ts'
 import { MID, NO_ADJUST, SIDE, autoAlign, bounds, layoutGlyph, type GlyphAdjust, type Settings } from './layout.ts'
 import { mapOutlines, type Outline } from './tracer.ts'
@@ -70,6 +71,7 @@ export function buildGlyphSet(sources: SourceGlyph[], s: Settings, adjust: Recor
   const composed = new Set<string>()
   if (!pieces.size) return { glyphs, written, composed }
   const variants = resolveVariants(pieces)
+  const radius = matchedRadius(plain, variants, s.composedScale, (key) => adjust[key]?.scale ?? 1)
   const want: string[] = which.scope === 'only' ? [...new Set(which.chars)].filter(isSyllable) : which.scope === 'all' ? ALL_SYLLABLES : ksSyllables()
 
   // Hangul is scaled about the middle of the em box, the same transform layoutGlyph uses for written syllables
@@ -78,7 +80,7 @@ export function buildGlyphSet(sources: SourceGlyph[], s: Settings, adjust: Recor
   const variant = (id: VariantId) => {
     let v = used.get(id)
     if (!v) {
-      const outlines = toFont(variants.get(id)!)
+      const outlines = toFont(matchStroke(variants.get(id)!, radius))
       v = { outlines, bounds: bounds(outlines) }
       used.set(id, v)
     }

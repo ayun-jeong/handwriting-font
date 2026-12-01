@@ -448,12 +448,14 @@ function clearGuideLines(d: Float32Array, b: Bands, ink: number, guide: number):
  * `ink` and `guide` are the page's ink and printed-guide darkness; the thresholds stay between the two.
  * `weight` thickens (+) or thins (-) strokes by about one processing pixel per step.
  */
-export function extractMask(cv: CV, crop: Uint8Array, ink: number, weight = 0, guide = 0): Uint8Array | null {
+export function extractMask(cv: CV, crop: Uint8Array, ink: number, weight = 0, guide = 0, sensitivity = 0): Uint8Array | null {
   const S = UPSAMPLE, W = CROP * S
   const g = guide < GUIDE_LIKE_INK ? guide : 0
   const floor = inkFloor(ink, g)
-  const candT = Math.max(0.12, 0.3 * ink, Math.min(g + 0.06, floor))
-  const seedT = Math.max(MIN_INK, 0.55 * ink, Math.min(g + 0.2, g + 0.75 * (ink - g)))
+  // A positive setting admits lighter pixels already present in the stored scan.
+  const factor = 1 - 0.12 * Math.max(-3, Math.min(3, sensitivity))
+  const candT = factor * Math.max(0.12, 0.3 * ink, Math.min(g + 0.06, floor))
+  const seedT = factor * Math.max(MIN_INK, 0.55 * ink, Math.min(g + 0.2, g + 0.75 * (ink - g)))
   const m8 = cv.matFromArray(CROP, CROP, cv.CV_8UC1, crop)
   const f = new cv.Mat(), up = new cv.Mat(), bin = new cv.Mat(), labels = new cv.Mat(), stats = new cv.Mat(), cents = new cv.Mat()
   try {
@@ -464,20 +466,23 @@ export function extractMask(cv: CV, crop: Uint8Array, ink: number, weight = 0, g
     const cand: number[] = []
     for (const v of d) if (v > candT) cand.push(v)
     if (cand.length < 60 * S * S) return null
-    const thr = Math.min(Math.max(0.5 * percentile(cand, 90), candT, floor), Math.max(0.5, floor))
+    const thr = Math.min(Math.max(factor * 0.5 * percentile(cand, 90), candT, factor * floor), factor * Math.max(0.5, floor))
     const mask = new Uint8Array(W * W)
     // Faint stretches can fall below the cell threshold between two darker pen marks.
     // Admit locally distinct ink above the guide floor. The component seed check
     // below still requires every retained stroke to contain a dark pen pixel.
     // The border estimate is a peak. Applying the full safety margin to the
     // interior of an already seeded stroke can erase a long, light pen stroke.
-    const localFloor = Math.max(0.14, 0.28 * ink, g + 0.015)
+    const localFloor = factor * Math.max(0.14, 0.28 * ink, g + 0.015)
+    // On a boosted setting also keep the low-contrast transition between a
+    // strong endpoint and its faint middle, so both belong to the seeded component.
+    const connectedThreshold = sensitivity > 0 ? Math.max(localFloor, thr - 0.03 * sensitivity) : thr
     const paper = new cv.Mat()
     try {
       cv.GaussianBlur(up, paper, new cv.Size(0, 0), 5 * S)
       const vicinity: Float32Array = paper.data32F
       for (let k = 0; k < d.length; k++) {
-        mask[k] = d[k] > thr || (d[k] > localFloor && d[k] > vicinity[k] + 0.10) ? 255 : 0
+        mask[k] = d[k] > connectedThreshold || (d[k] > localFloor && d[k] > vicinity[k] + factor * 0.10) ? 255 : 0
       }
     } finally {
       paper.delete()
@@ -521,11 +526,11 @@ export function maskToOutlines(cv: CV, mask: Uint8Array, kind: Kind): Outline[] 
 export type CellGlyph = InkCell & { outlines: Outline[] }
 
 /** All non-empty visible cells of a scanned page, traced. */
-export function traceCells(cv: CV, scan: Extract<PageScan, { ok: true }>, weight = 0, progress?: Progress): { glyphs: CellGlyph[]; empties: InkCell[] } {
+export function traceCells(cv: CV, scan: Extract<PageScan, { ok: true }>, weight = 0, progress?: Progress, sensitivity = 0): { glyphs: CellGlyph[]; empties: InkCell[] } {
   const glyphs: CellGlyph[] = [], empties: InkCell[] = []
   for (const [n, cell] of scan.cells.entries()) {
     if (n % 20 === 19) progress?.(0.3 + (0.7 * n) / scan.cells.length)
-    const mask = extractMask(cv, cell.crop, scan.ink, weight, scan.guide)
+    const mask = extractMask(cv, cell.crop, scan.ink, weight, scan.guide, sensitivity)
     if (!mask) { empties.push(cell); continue }
     const outlines = maskToOutlines(cv, mask, cell.kind)
     if (outlines.length) glyphs.push({ ...cell, outlines })
