@@ -21,7 +21,10 @@ export type GlyphRec = {
   strokes?: Stroke[]
 }
 
+export const TRACE_VERSION = 3
+
 export type Project = {
+  traceVersion: number
   version: 1
   glyphs: Record<string, GlyphRec>
   settings: Settings
@@ -35,7 +38,7 @@ export type Project = {
 }
 
 export function emptyProject(): Project {
-  return { version: 1, glyphs: {}, settings: { ...DEFAULT_SETTINGS }, adjust: {}, fontName: '내 손글씨', embedding: 'editable', tracedWeight: 0, fitted: { hangul: 'none', latin: false, composed: false } }
+  return { version: 1, traceVersion: TRACE_VERSION, glyphs: {}, settings: { ...DEFAULT_SETTINGS }, adjust: {}, fontName: '내 손글씨', embedding: 'editable', tracedWeight: 0, fitted: { hangul: 'none', latin: false, composed: false } }
 }
 
 const KEY = 'handwriting-font/project-v1'
@@ -57,7 +60,7 @@ export async function loadProject(): Promise<Project | null> {
       const moved = autoAlign(Object.values(p.glyphs).filter((g) => !isJamoKey(g.char)))
       adjust = Object.fromEntries(Object.entries(p.adjust).map(([k, a]) => [k, moved.has(k) ? { ...a, dy: 0 } : a]))
     }
-    return { ...emptyProject(), ...p, settings, adjust, fitted }
+    return { ...emptyProject(), ...p, traceVersion: p.traceVersion ?? 1, settings, adjust, fitted }
   } catch {
     return null
   }

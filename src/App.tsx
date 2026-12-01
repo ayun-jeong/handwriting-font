@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { request } from './engine.ts'
 import { JAMO_EXAMPLES, isJamoKey, isSyllable } from './core/compose.ts'
 import { availableChars, type SourceGlyph } from './core/glyphset.ts'
-import { clearProject, emptyProject, loadProject, saveProject, type Project } from './project.ts'
+import { TRACE_VERSION, clearProject, emptyProject, loadProject, saveProject, type Project } from './project.ts'
 import { sampleText } from './sampleText.ts'
 import { useLiveFont } from './useLiveFont.ts'
 import TemplateStep from './ui/TemplateStep.tsx'
@@ -50,9 +50,9 @@ export default function App() {
 
   // weight changes re-trace every glyph from its stored crop
   const { weight } = project.settings
-  const { tracedWeight, glyphs } = project
+  const { traceVersion, tracedWeight, glyphs } = project
   useEffect(() => {
-    if (weight === tracedWeight || !Object.keys(glyphs).length) return
+    if ((weight === tracedWeight && traceVersion === TRACE_VERSION) || !Object.keys(glyphs).length) return
     let cancelled = false
     const t = setTimeout(async () => {
       setReweighing(true)
@@ -62,17 +62,18 @@ export default function App() {
         if (cancelled || res.t !== 'retraced') return
         const outlines = new Map(res.items.map((i) => [i.key, i.outlines]))
         setProject((p) => {
+          if (p.glyphs !== glyphs || p.settings.weight !== weight) return p
           const next = { ...p.glyphs }
           // an empty result keeps the old shape, unless the user erased the glyph on purpose
           for (const [k, o] of outlines) if (next[k] && (o.length || next[k].strokes?.length)) next[k] = { ...next[k], outlines: o }
-          return { ...p, glyphs: next, tracedWeight: weight }
+          return { ...p, glyphs: next, tracedWeight: weight, traceVersion: TRACE_VERSION }
         })
       } finally {
         if (!cancelled) setReweighing(false)
       }
     }, 300)
     return () => { cancelled = true; clearTimeout(t) }
-  }, [weight, tracedWeight, glyphs])
+  }, [weight, tracedWeight, traceVersion, glyphs])
 
   const sources: SourceGlyph[] = useMemo(
     () => Object.values(project.glyphs).map((g) => ({ key: g.char, kind: g.kind, outlines: g.outlines })),

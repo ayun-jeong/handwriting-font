@@ -466,7 +466,22 @@ export function extractMask(cv: CV, crop: Uint8Array, ink: number, weight = 0, g
     if (cand.length < 60 * S * S) return null
     const thr = Math.min(Math.max(0.5 * percentile(cand, 90), candT, floor), Math.max(0.5, floor))
     const mask = new Uint8Array(W * W)
-    for (let k = 0; k < d.length; k++) mask[k] = d[k] > thr ? 255 : 0
+    // Faint stretches can fall below the cell threshold between two darker pen marks.
+    // Admit locally distinct ink above the guide floor. The component seed check
+    // below still requires every retained stroke to contain a dark pen pixel.
+    // The border estimate is a peak. Applying the full safety margin to the
+    // interior of an already seeded stroke can erase a long, light pen stroke.
+    const localFloor = Math.max(0.14, 0.28 * ink, g + 0.015)
+    const paper = new cv.Mat()
+    try {
+      cv.GaussianBlur(up, paper, new cv.Size(0, 0), 5 * S)
+      const vicinity: Float32Array = paper.data32F
+      for (let k = 0; k < d.length; k++) {
+        mask[k] = d[k] > thr || (d[k] > localFloor && d[k] > vicinity[k] + 0.10) ? 255 : 0
+      }
+    } finally {
+      paper.delete()
+    }
     const mm = cv.matFromArray(W, W, cv.CV_8UC1, mask)
     const nLab = cv.connectedComponentsWithStats(mm, labels, stats, cents, 8, cv.CV_32S)
     mm.delete()
