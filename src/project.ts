@@ -17,6 +17,8 @@ export type GlyphRec = {
   guide?: number
   /** Undefined follows the project-wide ink sensitivity. */
   sensitivity?: number
+  /** Extra weight steps relative to the project-wide stroke weight. */
+  weightOffset?: number
   tracedSensitivity?: number
   tracedWeight?: number
   needsTrace?: boolean

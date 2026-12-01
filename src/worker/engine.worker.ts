@@ -95,7 +95,7 @@ self.onmessage = async (e: MessageEvent<EngineRequest>) => {
     if (msg.t === 'retrace') {
       const W = CROP * UPSAMPLE
       const items = msg.items.map((it) => {
-        let mask = extractMask(cv, it.crop, it.ink, msg.weight, it.guide, it.sensitivity)
+        let mask = extractMask(cv, it.crop, it.ink, it.weight, it.guide, it.sensitivity)
         if (it.strokes?.length) {
           mask ??= new Uint8Array(W * W)
           paintStrokes(mask, W, it.strokes)

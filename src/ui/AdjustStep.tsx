@@ -80,6 +80,7 @@ type Filter = 'all' | 'hangul' | 'jamo' | 'latin' | 'off'
 export default function AdjustStep({ project, update, family, building, counts, written, composable, text, setText, onAdd, onNext }: Props) {
   const [size, setSize] = useState(40)
   const [filter, setFilter] = useState<Filter>('all')
+  const [selected, setSelected] = useState<Set<string> | null>(null)
   const [editing, setEditing] = useState<string | null>(null)
   const [tool, setTool] = useState<Tool>(null)
   const [brush, setBrush] = useState(10)
@@ -105,6 +106,27 @@ export default function AdjustStep({ project, update, family, building, counts, 
   // Persist brush strokes along with the pending trace, including if the user reloads.
   const setStrokes = (char: string, strokes: Stroke[]) => {
     update((p) => ({ ...p, glyphs: { ...p.glyphs, [char]: { ...p.glyphs[char], strokes, needsTrace: true } } }))
+  }
+
+  const toggleGlyph = (char: string) => setSelected((current) => {
+    const next = new Set(current)
+    if (next.has(char)) next.delete(char)
+    else next.add(char)
+    return next
+  })
+
+  const changeWeights = (delta: number) => {
+    if (!selected?.size) return
+    update((p) => {
+      const glyphs = { ...p.glyphs }
+      for (const char of selected) {
+        const glyph = glyphs[char]
+        if (!glyph) continue
+        const value = delta === 0 ? 0 : Math.max(-3, Math.min(3, (glyph.weightOffset ?? 0) + delta))
+        glyphs[char] = { ...glyph, weightOffset: value }
+      }
+      return { ...p, glyphs }
+    })
   }
 
   const s = project.settings
@@ -186,7 +208,7 @@ export default function AdjustStep({ project, update, family, building, counts, 
         </div>
       </div>
 
-      <h3>글자 하나씩 고치기</h3>
+      <h3>글자 고치기</h3>
       <div className="chips" role="tablist" aria-label="글자 거르기">
         {chips.map(([k, label]) => (
           <button key={k} type="button" role="tab" aria-selected={filter === k} className={`chip${filter === k ? ' on' : ''}`} onClick={() => setFilter(k)}>{label}</button>
@@ -196,17 +218,35 @@ export default function AdjustStep({ project, update, family, building, counts, 
         글자를 누르면 붓으로 모양을 더하거나 지우고, 위치·크기를 고치거나, 폰트에서 뺄 수 있어요. 자모를 고치면 그 자모로 조합한 글자가 모두 함께 바뀌어요.
         마음에 안 드는 글자는 템플릿 그 쪽만 다시 써서 올리면 새 글씨로 바뀌어요.
       </p>
+      <div className={`bulk-tools${selected ? ' active' : ''}`}>
+        <button type="button" className="secondary" aria-pressed={selected !== null}
+          onClick={() => setSelected(selected ? null : new Set())}>{selected ? '선택 종료' : '여러 글자 선택'}</button>
+        {selected && <>
+          <strong aria-live="polite">{selected.size}개 선택</strong>
+          <div className="bulk-weights" role="group" aria-label="선택한 글자 획 굵기">
+            <span>획 굵기</span>
+            {[-2, -1, 1, 2].map((delta) => (
+              <button key={delta} type="button" className="chip" disabled={!selected.size}
+                onClick={() => changeWeights(delta)}>{signed(delta)}</button>
+            ))}
+            <button type="button" className="ghost small" disabled={!selected.size} onClick={() => changeWeights(0)}>기본 굵기</button>
+          </div>
+        </>}
+      </div>
       <ul className="grid">
         {list.map((g) => {
           const adj = project.adjust[g.char] ?? NO_ADJUST
-          const changed = adj.dx || adj.dy || adj.scale !== 1 || !!g.strokes?.length || g.sensitivity !== undefined
+          const changed = adj.dx || adj.dy || adj.scale !== 1 || !!g.strokes?.length || !!g.weightOffset || g.sensitivity !== undefined
           const jamo = isJamoKey(g.char)
           return (
             <li key={g.char}>
-              <button type="button" className={`tile${adj.off ? ' off' : ''}${jamo ? ' jamo' : ''}`} onClick={() => setEditing(g.char)} aria-label={`${jamo ? jamoLabel(g.char) : g.char} 고치기`}>
+              <button type="button" className={`tile${adj.off ? ' off' : ''}${jamo ? ' jamo' : ''}`} aria-pressed={selected ? selected.has(g.char) : undefined}
+                onClick={() => selected ? toggleGlyph(g.char) : setEditing(g.char)} aria-label={`${jamo ? jamoLabel(g.char) : g.char} ${selected ? '선택' : '고치기'}`}>
                 <GlyphTile glyph={g} settings={s} adjust={adj} auto={auto.get(g.char)} />
                 <span className="tile-char">{jamo ? jamoLabel(g.char) : g.char}</span>
-                {changed && !adj.off && <span className="tile-dot" aria-label="고친 글자" />}
+                {selected && <span className="tile-weight">{signed(g.weightOffset ?? 0)}</span>}
+                {selected?.has(g.char) && <span className="tile-check" aria-hidden="true">✓</span>}
+                {!selected && changed && !adj.off && <span className="tile-dot" aria-label="고친 글자" />}
               </button>
             </li>
           )
@@ -226,7 +266,7 @@ export default function AdjustStep({ project, update, family, building, counts, 
           settings={s}
           adjust={project.adjust[editing] ?? NO_ADJUST}
           auto={auto.get(editing) ?? 0}
-          weight={s.weight}
+          weight={s.weight + (project.glyphs[editing].weightOffset ?? 0)}
           onSensitivity={(value) => update((p) => ({ ...p, glyphs: { ...p.glyphs, [editing]: { ...p.glyphs[editing], sensitivity: value } } }))}
           family={family}
           tool={tool}

@@ -7,7 +7,7 @@ export type ScannedGlyph = { index: number; char: string; kind: Kind; crop: Uint
 export type EngineRequest =
   | { t: 'warmup'; id: number }
   | { t: 'scan'; id: number; bitmap: ImageBitmap; weight: number; sensitivity: number }
-  | { t: 'retrace'; id: number; weight: number; items: { key: string; kind: Kind; crop: Uint8Array; ink: number; guide?: number; sensitivity: number; strokes?: Stroke[] }[] }
+  | { t: 'retrace'; id: number; items: { weight: number; key: string; kind: Kind; crop: Uint8Array; ink: number; guide?: number; sensitivity: number; strokes?: Stroke[] }[] }
   /** The ink mask the scanner extracts from a crop (before hand corrections), for the shape editor. */
   | { t: 'mask'; id: number; weight: number; sensitivity: number; crop: Uint8Array; ink: number; guide?: number }
 

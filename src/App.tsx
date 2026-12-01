@@ -52,7 +52,7 @@ export default function App() {
   const { weight, sensitivity } = project.settings
   const { traceVersion, tracedWeight, glyphs } = project
   const pending = useMemo(() => Object.values(glyphs).filter((g) =>
-    g.needsTrace || traceVersion !== TRACE_VERSION || (g.tracedWeight ?? tracedWeight) !== weight ||
+    g.needsTrace || traceVersion !== TRACE_VERSION || (g.tracedWeight ?? tracedWeight) !== weight + (g.weightOffset ?? 0) ||
     (g.tracedSensitivity ?? 0) !== (g.sensitivity ?? sensitivity)
   ), [glyphs, traceVersion, tracedWeight, weight, sensitivity])
 
@@ -67,13 +67,13 @@ export default function App() {
         for (let i = 0; i < pending.length; i += 32) {
           const items = pending.slice(i, i + 32).map((g) => ({
             key: g.char, kind: g.kind, crop: g.crop, ink: g.ink, guide: g.guide,
-            sensitivity: g.sensitivity ?? sensitivity, strokes: g.strokes,
+            weight: weight + (g.weightOffset ?? 0), sensitivity: g.sensitivity ?? sensitivity, strokes: g.strokes,
           }))
-          const res = await request({ t: 'retrace', weight, items })
+          const res = await request({ t: 'retrace', items })
           if (cancelled || res.t !== 'retraced') return
           for (const { key, outlines } of res.items) {
             const g = glyphs[key]
-            next[key] = { ...g, outlines, tracedWeight: weight, tracedSensitivity: g.sensitivity ?? sensitivity, needsTrace: false }
+            next[key] = { ...g, outlines, tracedWeight: weight + (g.weightOffset ?? 0), tracedSensitivity: g.sensitivity ?? sensitivity, needsTrace: false }
           }
         }
         setProject((p) => p.glyphs === glyphs && p.settings.weight === weight && p.settings.sensitivity === sensitivity
