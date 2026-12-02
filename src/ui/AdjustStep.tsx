@@ -190,6 +190,16 @@ export default function AdjustStep({ project, update, family, building, counts, 
         <textarea id="preview-text" className="preview-text" rows={3} value={text} onChange={(e) => setText(e.target.value)} spellCheck={false} />
       </div>
 
+      <fieldset className="card group">
+        <legend>전체 획 다듬기</legend>
+        <div className="chips">
+          {['끄기', '약하게', '조금 더'].map((label, level) => (
+            <button key={level} type="button" className={`chip${s.tidy === level ? ' on' : ''}`}
+              aria-pressed={s.tidy === level} onClick={() => setSetting('tidy', level)}>{label}</button>
+          ))}
+        </div>
+        <p className="hint">획 가장자리의 잔떨림과 갑자기 가늘거나 굵어진 부분을 조금씩 고르게 해요. 끄면 기존 모양으로 돌아가요.</p>
+      </fieldset>
       <div className="controls">
         {GROUPS.filter((g) => g.title !== '조합한 한글' || counts.jamo > 0).map((g) => (
           <fieldset key={g.title} className="card group">

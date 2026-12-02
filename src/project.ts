@@ -19,6 +19,7 @@ export type GlyphRec = {
   sensitivity?: number
   /** Extra weight steps relative to the project-wide stroke weight. */
   weightOffset?: number
+  tracedTidy?: number
   tracedSensitivity?: number
   tracedWeight?: number
   needsTrace?: boolean

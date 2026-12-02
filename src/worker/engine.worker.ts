@@ -1,6 +1,7 @@
 /// <reference lib="webworker" />
 // Heavy lifting off the main thread: OpenCV.js (13 MB) is loaded here on first use.
 import cvModule from '@techstark/opencv-js'
+import { tidyInk } from '../core/tidy.ts'
 import { paintStrokes } from '../core/brush.ts'
 import type { CV } from '../core/cv.ts'
 import { CROP, LAYOUTS, type LayoutId } from '../core/geometry.ts'
@@ -88,7 +89,7 @@ self.onmessage = async (e: MessageEvent<EngineRequest>) => {
         t: 'scanned', id: msg.id, ok: true,
         page: { id: scan.page.id, title: scan.page.title, layout: scan.page.layout },
         ink: scan.ink, glyphs: out, empties: empties.map((c) => c.char), check,
-        visible: scan.cells.length, total: scan.visible.length, seen: scan.cells.map((c) => c.index), cellPx: Math.round(scan.cellPx), blurPx: Math.round(scan.blurPx * 100) / 100, guide: Math.round(scan.guide * 100) / 100, binary: scan.binary,
+        visible: scan.cells.length, total: scan.visible.length, seen: scan.cells.map((c) => c.index), cellPx: Math.round(scan.cellPx), blurPx: Math.round(scan.blurPx * 100) / 100, guide: scan.guide, binary: scan.binary,
       }, out.map((g) => g.crop.buffer as ArrayBuffer))
       return
     }
@@ -96,6 +97,7 @@ self.onmessage = async (e: MessageEvent<EngineRequest>) => {
       const W = CROP * UPSAMPLE
       const items = msg.items.map((it) => {
         let mask = extractMask(cv, it.crop, it.ink, it.weight, it.guide, it.sensitivity)
+        if (mask && it.tidy) mask = tidyInk(mask, W, it.tidy)
         if (it.strokes?.length) {
           mask ??= new Uint8Array(W * W)
           paintStrokes(mask, W, it.strokes)
@@ -105,7 +107,8 @@ self.onmessage = async (e: MessageEvent<EngineRequest>) => {
       post({ t: 'retraced', id: msg.id, items })
     }
     if (msg.t === 'mask') {
-      const mask = extractMask(cv, msg.crop, msg.ink, msg.weight, msg.guide, msg.sensitivity)
+      let mask = extractMask(cv, msg.crop, msg.ink, msg.weight, msg.guide, msg.sensitivity)
+      if (mask && msg.tidy) mask = tidyInk(mask, CROP * UPSAMPLE, msg.tidy)
       post({ t: 'masked', id: msg.id, mask, w: CROP * UPSAMPLE }, mask ? [mask.buffer as ArrayBuffer] : [])
     }
   } catch (err) {

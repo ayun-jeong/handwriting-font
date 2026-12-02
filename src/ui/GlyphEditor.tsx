@@ -48,11 +48,11 @@ export default function GlyphEditor(props: Props) {
   // the scanner's own ink mask, which the hand corrections are painted over
   useEffect(() => {
     let gone = false
-    void request({ t: 'mask', weight, sensitivity, crop: glyph.crop, ink: glyph.ink, guide: glyph.guide }).then((r) => {
+    void request({ t: 'mask', tidy: settings.tidy, weight, sensitivity, crop: glyph.crop, ink: glyph.ink, guide: glyph.guide }).then((r) => {
       if (!gone && r.t === 'masked') setBase({ mask: r.mask, w: r.w })
     })
     return () => { gone = true }
-  }, [glyph.crop, glyph.ink, glyph.guide, weight, sensitivity])
+  }, [glyph.crop, glyph.ink, glyph.guide, weight, sensitivity, settings.tidy])
 
   const save = (s: Stroke[]) => {
     setPast((h) => [...h, strokes])
