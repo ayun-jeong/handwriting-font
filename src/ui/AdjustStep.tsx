@@ -4,6 +4,7 @@ import type { Stroke } from '../core/brush.ts'
 import { isJamoKey, isSyllable, jamoLabel } from '../core/compose.ts'
 import { DEFAULT_SETTINGS, NO_ADJUST, autoAlign, type Settings } from '../core/layout.ts'
 import type { GlyphRec, Project } from '../project.ts'
+import TidyControls from './TidyControls.tsx'
 import GlyphEditor from './GlyphEditor.tsx'
 import GlyphTile from './GlyphTile.tsx'
 import type { Tool } from './ShapeCanvas.tsx'
@@ -116,6 +117,15 @@ export default function AdjustStep({ project, update, family, building, counts, 
     return next
   })
 
+  const setTidy = (chars: Iterable<string>, level: number) => update((p) => {
+    const glyphs = { ...p.glyphs }
+    for (const char of chars) {
+      if (glyphs[char]) glyphs[char] = { ...glyphs[char], tidy: level }
+    }
+    return { ...p, glyphs }
+  })
+  const selectedLevels = new Set(Array.from(selected ?? [], (char) => project.glyphs[char]?.tidy ?? 0))
+
   const changeSensitivity = (delta: number) => {
     if (!selected?.size) return
     update((p) => {
@@ -190,16 +200,6 @@ export default function AdjustStep({ project, update, family, building, counts, 
         <textarea id="preview-text" className="preview-text" rows={3} value={text} onChange={(e) => setText(e.target.value)} spellCheck={false} />
       </div>
 
-      <fieldset className="card group">
-        <legend>전체 획 다듬기</legend>
-        <div className="chips">
-          {['끄기', '약하게', '조금 더'].map((label, level) => (
-            <button key={level} type="button" className={`chip${s.tidy === level ? ' on' : ''}`}
-              aria-pressed={s.tidy === level} onClick={() => setSetting('tidy', level)}>{label}</button>
-          ))}
-        </div>
-        <p className="hint">획 가장자리의 잔떨림과 갑자기 가늘거나 굵어진 부분을 조금씩 고르게 해요. 끄면 기존 모양으로 돌아가요.</p>
-      </fieldset>
       <div className="controls">
         {GROUPS.filter((g) => g.title !== '조합한 한글' || counts.jamo > 0).map((g) => (
           <fieldset key={g.title} className="card group">
@@ -234,6 +234,8 @@ export default function AdjustStep({ project, update, family, building, counts, 
           onClick={() => setSelected(selected ? null : new Set())}>{selected ? '선택 종료' : '여러 글자 선택'}</button>
         {selected && <>
           <strong aria-live="polite">{selected.size}개 선택</strong>
+          <TidyControls level={selectedLevels.size === 1 ? [...selectedLevels][0] : undefined}
+            disabled={!selected.size} onChange={(level) => setTidy(selected, level)} />
           <div className="bulk-sensitivity" role="group" aria-label="선택한 글자 연한 획 살리기">
             <span>연한 획 살리기</span>
             {[-2, -1.5, -1, -0.5, 0.5, 1, 1.5, 2].map((delta) => (
@@ -247,7 +249,7 @@ export default function AdjustStep({ project, update, family, building, counts, 
       <ul className="grid">
         {list.map((g) => {
           const adj = project.adjust[g.char] ?? NO_ADJUST
-          const changed = adj.dx || adj.dy || adj.scale !== 1 || !!g.strokes?.length || !!g.weightOffset || g.sensitivity !== undefined
+          const changed = adj.dx || adj.dy || adj.scale !== 1 || !!g.strokes?.length || !!g.weightOffset || !!g.tidy || g.sensitivity !== undefined
           const jamo = isJamoKey(g.char)
           return (
             <li key={g.char}>
@@ -280,6 +282,7 @@ export default function AdjustStep({ project, update, family, building, counts, 
           adjust={project.adjust[editing] ?? NO_ADJUST}
           auto={auto.get(editing) ?? 0}
           weight={s.weight + (project.glyphs[editing].weightOffset ?? 0)}
+          onTidy={(level) => setTidy([editing], level)}
           onSensitivity={(value) => update((p) => ({ ...p, glyphs: { ...p.glyphs, [editing]: { ...p.glyphs[editing], sensitivity: value } } }))}
           family={family}
           tool={tool}

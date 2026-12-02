@@ -19,6 +19,7 @@ export type GlyphRec = {
   sensitivity?: number
   /** Extra weight steps relative to the project-wide stroke weight. */
   weightOffset?: number
+  tidy?: number
   tracedTidy?: number
   tracedSensitivity?: number
   tracedWeight?: number
@@ -60,7 +61,12 @@ export async function loadProject(): Promise<Project | null> {
       hangul: f?.hangul === true ? 'written' : f?.hangul === 'composed' || f?.hangul === 'written' ? f.hangul : 'none',
       latin: !!f?.latin, composed: !!f?.composed,
     }
-    const settings = { ...DEFAULT_SETTINGS, ...p.settings }
+    const { tidy: previousGlobalTidy, ...savedSettings } = p.settings as Settings & { tidy?: number }
+    const settings = { ...DEFAULT_SETTINGS, ...savedSettings }
+    // Keep the appearance of existing glyphs when migrating the former global control.
+    const glyphs = previousGlobalTidy
+      ? Object.fromEntries(Object.entries(p.glyphs).map(([key, g]) => [key, { ...g, tidy: g.tidy ?? previousGlobalTidy }]))
+      : p.glyphs
     let adjust = p.adjust
     // saved before the automatic line-up: heights were matched against glyphs that weren't lined up yet
     if ((p.settings as Partial<Settings>).align === undefined) {
@@ -68,7 +74,7 @@ export async function loadProject(): Promise<Project | null> {
       const moved = autoAlign(Object.values(p.glyphs).filter((g) => !isJamoKey(g.char)))
       adjust = Object.fromEntries(Object.entries(p.adjust).map(([k, a]) => [k, moved.has(k) ? { ...a, dy: 0 } : a]))
     }
-    return { ...emptyProject(), ...p, traceVersion: p.traceVersion ?? 1, settings, adjust, fitted }
+    return { ...emptyProject(), ...p, traceVersion: p.traceVersion ?? 1, glyphs, settings, adjust, fitted }
   } catch {
     return null
   }

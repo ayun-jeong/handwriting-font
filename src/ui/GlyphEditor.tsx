@@ -5,6 +5,7 @@ import { NO_ADJUST, type GlyphAdjust, type Settings } from '../core/layout.ts'
 import { request } from '../engine.ts'
 import type { GlyphRec, Project } from '../project.ts'
 import SyllableComparison from './SyllableComparison.tsx'
+import TidyControls from './TidyControls.tsx'
 import GlyphTile from './GlyphTile.tsx'
 import ShapeCanvas, { type Tool } from './ShapeCanvas.tsx'
 
@@ -18,6 +19,7 @@ type Props = {
   /** Offset from autoAlign. */
   auto: number
   /** Stroke weight the glyph's outlines are traced at. */
+  onTidy: (level: number) => void
   onSensitivity: (value: number | undefined) => void
   weight: number
   family: string | null
@@ -48,11 +50,11 @@ export default function GlyphEditor(props: Props) {
   // the scanner's own ink mask, which the hand corrections are painted over
   useEffect(() => {
     let gone = false
-    void request({ t: 'mask', tidy: settings.tidy, weight, sensitivity, crop: glyph.crop, ink: glyph.ink, guide: glyph.guide }).then((r) => {
+    void request({ t: 'mask', tidy: glyph.tidy ?? 0, weight, sensitivity, crop: glyph.crop, ink: glyph.ink, guide: glyph.guide }).then((r) => {
       if (!gone && r.t === 'masked') setBase({ mask: r.mask, w: r.w })
     })
     return () => { gone = true }
-  }, [glyph.crop, glyph.ink, glyph.guide, weight, sensitivity, settings.tidy])
+  }, [glyph.crop, glyph.ink, glyph.guide, weight, sensitivity, glyph.tidy])
 
   const save = (s: Stroke[]) => {
     setPast((h) => [...h, strokes])
@@ -131,6 +133,7 @@ export default function GlyphEditor(props: Props) {
           </figure>
         </div>
 
+        <TidyControls level={glyph.tidy ?? 0} onChange={props.onTidy} />
         <div className="slider">
           <label htmlFor="ge-sensitivity">연한 획 살리기</label>
           <input id="ge-sensitivity" type="range" min={-3} max={3} step={0.5} value={sensitivity}

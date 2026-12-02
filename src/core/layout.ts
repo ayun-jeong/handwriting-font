@@ -15,7 +15,6 @@ export type Settings = {
   latinShift: number
   /** Recognition sensitivity for faint ink, from -3 to +3. */
   sensitivity: number
-  tidy: number
   /** Stroke weight steps; each step grows or shrinks strokes by about one 300-dpi pixel. */
   weight: number
   /** Extra space between lines. */
@@ -28,7 +27,7 @@ export type Settings = {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-  tracking: 0, space: 280, hangulScale: 1, latinScale: 1, hangulShift: 0, latinShift: 0, weight: 0, sensitivity: 0, tidy: 0, lineGap: 200,
+  tracking: 0, space: 280, hangulScale: 1, latinScale: 1, hangulShift: 0, latinShift: 0, weight: 0, sensitivity: 0, lineGap: 200,
   composedScale: 1, composedShift: 0, align: 1,
 }
 
