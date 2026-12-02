@@ -63,7 +63,7 @@ const regionV = (cls: number, fin: number) => REGIONS.V[String(cls + 1 + fin * 3
 const regionT = (cls: number) => REGIONS.T[String(cls + 4)]
 
 /** Written pieces (jamo key -> outlines) -> every variant that can be made from them. */
-export function resolveVariants(written: Map<string, Outline[]>): Map<VariantId, Outline[]> {
+export function resolveVariants(written: Map<string, Outline[]>, sources?: Map<VariantId, string>): Map<VariantId, Outline[]> {
   const out = new Map<VariantId, Outline[]>()
   for (let l = 0; l < 19; l++) {
     for (let type = 1; type <= 6; type++) {
@@ -72,6 +72,7 @@ export function resolveVariants(written: Map<string, Outline[]>): Map<VariantId,
       const src = order.find((s) => s <= 5 && written.has(`j:L:${l}:${s}`))
       if (src === undefined) continue
       const o = written.get(`j:L:${l}:${src}`)!
+      sources?.set(`L:${l}:${type}`, `j:L:${l}:${src}`)
       out.set(`L:${l}:${type}`, src === type ? o : mapRect(o, regionL(src), regionL(type)))
     }
   }
@@ -81,13 +82,17 @@ export function resolveVariants(written: Map<string, Outline[]>): Map<VariantId,
       const src = [fin, 1 - fin].find((f) => written.has(`j:V:${v}:${f}`))
       if (src === undefined) continue
       const o = written.get(`j:V:${v}:${src}`)!
+      sources?.set(`V:${v}:${fin}`, `j:V:${v}:${src}`)
       out.set(`V:${v}:${fin}`, src === fin ? o : mapRect(o, regionV(cls, src), regionV(cls, fin)))
     }
   }
   for (let t = 1; t < 28; t++) {
     const o = written.get(`j:T:${t}:0`)
     if (!o) continue
-    for (const cls of [0, 1, 2]) out.set(`T:${t}:${cls}`, cls === 0 ? o : mapRect(o, regionT(0), regionT(cls)))
+    for (const cls of [0, 1, 2]) {
+      sources?.set(`T:${t}:${cls}`, `j:T:${t}:0`)
+      out.set(`T:${t}:${cls}`, cls === 0 ? o : mapRect(o, regionT(0), regionT(cls)))
+    }
   }
   return out
 }
@@ -101,22 +106,3 @@ export function syllableParts(ch: string, variants: Map<VariantId, unknown>): Va
 }
 
 export const ALL_SYLLABLES: string[] = Array.from({ length: 11172 }, (_, i) => String.fromCharCode(0xac00 + i))
-
-const syl = (l: number, v: number, t: number) => String.fromCharCode(0xac00 + l * 588 + v * 28 + t)
-const CLASS_VOWELS: number[][] = [[0, 4, 20], [8, 13, 18], [9, 14, 16]]
-
-/** A few syllables that use a jamo piece, to show it in context while editing. */
-export function examplesFor(key: string): string[] {
-  const [, role, a, b] = key.split(':')
-  const n = Number(a), m = Number(b)
-  if (role === 'L') {
-    const cls = (m - 1) % 3, fin = m > 3 ? 4 : 0
-    return CLASS_VOWELS[cls].map((v) => syl(n, v, fin))
-  }
-  if (role === 'V') return [0, 6, 9].map((l) => syl(l, n, m ? 4 : 0))
-  if (role === 'T') return [[0, 0], [6, 4], [9, 8]].map(([l, v]) => syl(l, v, n))
-  return []
-}
-
-/** Every example syllable, so the preview font can always show them. */
-export const JAMO_EXAMPLES: string = [...JAMO_PAGES.J1, ...JAMO_PAGES.J2].flatMap(examplesFor).join('')

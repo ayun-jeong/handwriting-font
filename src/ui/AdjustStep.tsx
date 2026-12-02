@@ -14,6 +14,7 @@ type Props = {
   family: string | null
   building: boolean
   counts: Counts
+  examples: Map<string, string[]>
   written: Set<string>
   composable: Set<string>
   text: string
@@ -77,7 +78,7 @@ const GROUPS: { title: string; note?: string; items: SliderDef[] }[] = [
 
 type Filter = 'all' | 'hangul' | 'jamo' | 'latin' | 'off'
 
-export default function AdjustStep({ project, update, family, building, counts, written, composable, text, setText, onAdd, onNext }: Props) {
+export default function AdjustStep({ project, update, family, building, counts, examples, written, composable, text, setText, onAdd, onNext }: Props) {
   const [size, setSize] = useState(40)
   const [filter, setFilter] = useState<Filter>('all')
   const [selected, setSelected] = useState<Set<string> | null>(null)
@@ -261,6 +262,7 @@ export default function AdjustStep({ project, update, family, building, counts, 
       {editing && project.glyphs[editing] && (
         <GlyphEditor
           key={editing}
+          examples={examples.get(editing) ?? []}
           glyph={project.glyphs[editing]}
           order={list.map((g) => g.char)}
           settings={s}

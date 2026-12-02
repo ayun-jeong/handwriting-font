@@ -4,6 +4,7 @@
 // Assembled syllables are TrueType composites that reference the jamo variant glyphs, which keeps a full
 // 11,172-syllable font small (a few hundred KB instead of several MB).
 import { ALL_SYLLABLES, isJamoKey, isSyllable, resolveVariants, syllableParts, type Rect, type VariantId } from './compose.ts'
+import syllables from './data/syllables.json' with { type: 'json' }
 import { matchedRadius, matchStroke } from './strokeWidth.ts'
 import type { Kind, Pt } from './geometry.ts'
 import { MID, NO_ADJUST, SIDE, autoAlign, bounds, layoutGlyph, type GlyphAdjust, type Settings } from './layout.ts'
@@ -111,8 +112,11 @@ export function buildGlyphSet(sources: SourceGlyph[], s: Settings, adjust: Recor
   return { glyphs, written, composed }
 }
 
+// Prefer common syllables for the editor, including rarer syllables when necessary.
+const exampleOrder = [...new Set([...syllables.ranked, ...ALL_SYLLABLES])]
+
 /** Characters this project can show: written ones plus every syllable the jamo can assemble. */
-export function availableChars(sources: SourceGlyph[], adjust: Record<string, GlyphAdjust>): { written: Set<string>; composable: Set<string> } {
+export function availableChars(sources: SourceGlyph[], adjust: Record<string, GlyphAdjust>) {
   const written = new Set<string>()
   const pieces = new Map<string, Outline[]>()
   for (const g of sources) {
@@ -121,11 +125,24 @@ export function availableChars(sources: SourceGlyph[], adjust: Record<string, Gl
     else written.add(g.key)
   }
   const composable = new Set<string>()
+  const examples = new Map<string, string[]>()
   if (pieces.size) {
-    const variants = resolveVariants(pieces)
-    for (const ch of ALL_SYLLABLES) if (!written.has(ch) && syllableParts(ch, variants)) composable.add(ch)
+    const sourcesByVariant = new Map<VariantId, string>()
+    const variants = resolveVariants(pieces, sourcesByVariant)
+    for (const ch of exampleOrder) {
+      if (written.has(ch)) continue
+      const parts = syllableParts(ch, variants)
+      if (!parts) continue
+      composable.add(ch)
+      for (const part of parts) {
+        const source = sourcesByVariant.get(part)!
+        const chars = examples.get(source)
+        if (!chars) examples.set(source, [ch])
+        else if (chars.length < 3) chars.push(ch)
+      }
+    }
   }
-  return { written, composable }
+  return { written, composable, examples }
 }
 
 /** Raw (unadjusted) assembled outlines for the given syllables, where the jamo allow it. */
