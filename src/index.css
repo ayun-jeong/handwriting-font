@@ -227,3 +227,8 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 .tile-check, .tile-sensitivity { position: absolute; right: .15rem; font: 700 .72rem/1.25 var(--font-ui); padding: 0 .2rem; border-radius: .2rem; }
 .tile-check { top: .15rem; background: var(--guide-ink); color: var(--paper); }
 .tile-sensitivity { bottom: .15rem; background: var(--paper); color: var(--ink); }
+
+.syllable-comparison { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; margin-block: .75rem; }
+.syllable-comparison figure { margin: 0; display: grid; grid-template-rows: 5.5rem auto; place-items: center; text-align: center; padding: .35rem; border: 1px solid var(--line); border-radius: 8px; }
+.syllable-comparison svg { display: block; height: 100%; max-width: 100%; fill: currentColor; }
+.syllable-comparison figcaption { font-size: .85rem; }

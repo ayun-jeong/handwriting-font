@@ -17,7 +17,7 @@ export type CompositeGlyph = { type: 'composite'; name: string; unicode: number;
 export type FontGlyph = SimpleGlyph | CompositeGlyph
 
 /** Which Hangul syllables to assemble: all 11,172, the 2,350 of KS X 1001, or only those in `only`. */
-export type SyllableScope = { scope: 'all' | 'ks' } | { scope: 'only'; chars: Iterable<string> }
+export type SyllableScope = { scope: 'all' | 'ks' } | { scope: 'only'; chars: Iterable<string> } | { scope: 'compare'; char: string }
 
 let ksCache: string[] | null = null
 /** The 2,350 syllables of KS X 1001 (EUC-KR), the common Hangul set. */
@@ -64,6 +64,7 @@ export function buildGlyphSet(sources: SourceGlyph[], s: Settings, adjust: Recor
   const written = new Set<string>()
   const auto = autoAlign(plain.map((g) => ({ char: g.key, kind: g.kind, outlines: g.outlines })))
   for (const g of plain) {
+    if (which.scope === 'compare' && g.key !== which.char) continue
     const laid = layoutGlyph({ char: g.key, kind: g.kind, outlines: g.outlines }, s, adjust[g.key], auto.get(g.key))
     glyphs.push({ type: 'simple', name: glyphName(g.key), unicode: g.key.codePointAt(0), outlines: laid.outlines, advance: laid.advance, bounds: laid.bounds })
     written.add(g.key)
@@ -73,7 +74,7 @@ export function buildGlyphSet(sources: SourceGlyph[], s: Settings, adjust: Recor
   if (!pieces.size) return { glyphs, written, composed }
   const variants = resolveVariants(pieces)
   const radius = matchedRadius(plain, variants, s.composedScale, (key) => adjust[key]?.scale ?? 1)
-  const want: string[] = which.scope === 'only' ? [...new Set(which.chars)].filter(isSyllable) : which.scope === 'all' ? ALL_SYLLABLES : ksSyllables()
+  const want: string[] = which.scope === 'compare' ? [which.char] : which.scope === 'only' ? [...new Set(which.chars)].filter(isSyllable) : which.scope === 'all' ? ALL_SYLLABLES : ksSyllables()
 
   // Hangul is scaled about the middle of the em box, the same transform layoutGlyph uses for written syllables
   const toFont = (o: Outline[]) => mapOutlines(o, (p) => composedToFont(p, s))
@@ -91,7 +92,7 @@ export function buildGlyphSet(sources: SourceGlyph[], s: Settings, adjust: Recor
   const line = composedToFont([500, MID], s)[1]
   const composites: CompositeGlyph[] = []
   for (const ch of want) {
-    if (written.has(ch)) continue
+    if (which.scope !== 'compare' && written.has(ch)) continue
     const parts = syllableParts(ch, variants)
     if (!parts) continue
     const bs = parts.map((p) => variant(p).bounds)

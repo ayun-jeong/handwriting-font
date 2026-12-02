@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Stroke } from '../core/brush.ts'
-import { isJamoKey, jamoLabel } from '../core/compose.ts'
+import { isJamoKey, jamoLabel, jamoCell } from '../core/compose.ts'
 import { NO_ADJUST, type GlyphAdjust, type Settings } from '../core/layout.ts'
 import { request } from '../engine.ts'
-import type { GlyphRec } from '../project.ts'
+import type { GlyphRec, Project } from '../project.ts'
+import SyllableComparison from './SyllableComparison.tsx'
 import GlyphTile from './GlyphTile.tsx'
 import ShapeCanvas, { type Tool } from './ShapeCanvas.tsx'
 
 type Props = {
   examples: string[]
+  project: Project
   glyph: GlyphRec
   order: string[]
   settings: Settings
@@ -91,6 +93,7 @@ export default function GlyphEditor(props: Props) {
   })
 
   const jamo = isJamoKey(glyph.char)
+  const cell = jamo ? jamoCell(glyph.char) : null
   const label = jamo ? jamoLabel(glyph.char) : glyph.char
   const set = (p: Partial<GlyphAdjust>) => onChange({ ...adjust, ...p })
   const sliders: { key: 'dx' | 'dy' | 'scale'; label: string; min: number; max: number; step: number; fmt: (v: number) => string }[] = [
@@ -149,6 +152,7 @@ export default function GlyphEditor(props: Props) {
           <p className="hint warn">현재 설정에서 남은 획이 없어요. 이 글자는 폰트에서 빠지고, 자모로 조합할 수 있으면 조합한 글자가 대신 들어가요.</p>
         )}
 
+        {cell && <SyllableComparison project={props.project} cell={cell} />}
         {jamo && <p className="hint">{props.examples.length ? '이 자모가 실제로 쓰인 글자' : '현재 폰트에서 이 자모를 사용해 조합한 글자가 없어요.'}</p>}
         {(!jamo || (props.examples.length > 0 && family)) && <p className="in-context" style={{ fontFamily: family ? `"${family}", var(--font-ui)` : undefined }}>
           {jamo ? props.examples.join(' ') : `${prev ?? ''}${glyph.char}${next ?? ''} ${glyph.char}${glyph.char}${glyph.char}`}

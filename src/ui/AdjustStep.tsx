@@ -262,6 +262,7 @@ export default function AdjustStep({ project, update, family, building, counts, 
       {editing && project.glyphs[editing] && (
         <GlyphEditor
           key={editing}
+          project={project}
           examples={examples.get(editing) ?? []}
           glyph={project.glyphs[editing]}
           order={list.map((g) => g.char)}
