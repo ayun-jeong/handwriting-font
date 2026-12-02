@@ -129,7 +129,7 @@ export default function GlyphEditor(props: Props) {
 
         <div className="slider">
           <label htmlFor="ge-sensitivity">연한 획 살리기</label>
-          <input id="ge-sensitivity" type="range" min={-3} max={3} step={1} value={sensitivity}
+          <input id="ge-sensitivity" type="range" min={-3} max={3} step={0.5} value={sensitivity}
             onChange={(e) => props.onSensitivity(Number(e.target.value))} />
           <output htmlFor="ge-sensitivity">{sensitivity > 0 ? '+' : ''}{sensitivity}</output>
         </div>

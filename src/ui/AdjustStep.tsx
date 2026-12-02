@@ -43,7 +43,7 @@ const GROUPS: { title: string; note?: string; items: SliderDef[] }[] = [
   {
     title: '글씨 인식',
     note: '획이 끊기면 오른쪽으로, 종이 얼룩까지 보이면 왼쪽으로 움직이세요. 개별 값을 정한 글자는 그 값을 사용해요.',
-    items: [{ key: 'sensitivity', label: '연한 획 살리기', min: -3, max: 3, step: 1, fmt: signed }],
+    items: [{ key: 'sensitivity', label: '연한 획 살리기', min: -3, max: 3, step: 0.5, fmt: signed }],
   },
   {
     title: '굵기',
@@ -225,7 +225,7 @@ export default function AdjustStep({ project, update, family, building, counts, 
           <strong aria-live="polite">{selected.size}개 선택</strong>
           <div className="bulk-sensitivity" role="group" aria-label="선택한 글자 연한 획 살리기">
             <span>연한 획 살리기</span>
-            {[-2, -1, 1, 2].map((delta) => (
+            {[-2, -1.5, -1, -0.5, 0.5, 1, 1.5, 2].map((delta) => (
               <button key={delta} type="button" className="chip" disabled={!selected.size}
                 onClick={() => changeSensitivity(delta)}>{signed(delta)}</button>
             ))}
