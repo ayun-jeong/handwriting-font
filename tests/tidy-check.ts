@@ -18,7 +18,7 @@ const variation = (m: Uint8Array) => {
   }
   return total
 }
-for (const level of [1, 2]) {
+for (const level of [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2]) {
   const out = tidyInk(mask, width, level)
   assert(variation(out) < variation(mask))
   for (let y = 10; y < 86; y++) {

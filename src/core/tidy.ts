@@ -3,8 +3,9 @@
 export function tidyInk(mask: Uint8Array, width: number, level: number): Uint8Array {
   if (!level) return mask
   const changes = new Int8Array(mask.length)
-  const reach = level === 1 ? 5 : 8
-  const limit = level === 1 ? 1 : 2
+  const reach = Math.round(2 + 3 * level)
+  const limit = Math.ceil(level)
+  const gain = 0.7 * Math.sqrt(Math.min(level, 1))
   const maxSpan = 48
   // Horizontal and vertical cross-sections cover both upright and slanted strokes.
   for (const vertical of [false, true]) {
@@ -34,7 +35,7 @@ export function tidyInk(mask: Uint8Array, width: number, level: number): Uint8Ar
           leftSum += left; rightSum += right; samples++
         }
         if (samples !== 2 * reach) continue // near a tip, sharp bend or junction
-        const shift = (sum: number, edge: number) => Math.max(-limit, Math.min(limit, Math.round((sum / samples - edge) * 0.7)))
+        const shift = (sum: number, edge: number) => Math.max(-limit, Math.min(limit, Math.round((sum / samples - edge) * gain)))
         const left = start + shift(leftSum, start), right = end + shift(rightSum, end)
         if (right - left + 1 < Math.max(3, span * 0.7)) continue
         for (let i = Math.min(start, left); i < Math.max(start, left); i++) changes[origin + i * along] = left < start ? 1 : -1

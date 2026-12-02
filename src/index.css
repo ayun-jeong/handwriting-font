@@ -232,3 +232,5 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 .syllable-comparison figure { margin: 0; display: grid; grid-template-rows: 5.5rem auto; place-items: center; text-align: center; padding: .35rem; border: 1px solid var(--line); border-radius: 8px; }
 .syllable-comparison svg { display: block; height: 100%; max-width: 100%; fill: currentColor; }
 .syllable-comparison figcaption { font-size: .85rem; }
+
+.bulk-tools .tidy-control { flex: 1 1 100%; }
