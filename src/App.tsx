@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { request } from './engine.ts'
-import { isJamoKey, isSyllable } from './core/compose.ts'
+import { comparisonPeers, isJamoKey, isSyllable } from './core/compose.ts'
 import { availableChars, type SourceGlyph } from './core/glyphset.ts'
 import { TRACE_VERSION, clearProject, emptyProject, loadProject, saveProject, type Project } from './project.ts'
 import { sampleText } from './sampleText.ts'
@@ -92,7 +92,9 @@ export default function App() {
   const available = useMemo(() => availableChars(sources, project.adjust), [sources, project.adjust])
   const have = useMemo(() => new Set([...available.written, ...available.composable]), [available])
   const text = previewText ?? sampleText(have)
-  const fontChars = useMemo(() => [...new Set([...text, ...sampleText(have), ...available.written, ...[...available.examples.values()].flat()])].join(''), [text, have, available])
+  const peers = useMemo(() => new Map(sources.filter((g) => isSyllable(g.key))
+    .map((g) => [g.key, comparisonPeers(g.key, have)])), [sources, have])
+  const fontChars = useMemo(() => [...new Set([...text, ...sampleText(have), ...available.written, ...[...peers.values()].flat(), ...[...available.examples.values()].flat()])].join(''), [text, have, available, peers])
   const live = useLiveFont(sources, project.settings, project.adjust, fontChars)
 
   const counts: Counts = useMemo(() => {
@@ -143,7 +145,7 @@ export default function App() {
         {step === 3 && (
           <AdjustStep
             project={project} update={update} family={live.family} building={live.building || pending.length > 0} counts={counts}
-            examples={available.examples} written={available.written} composable={available.composable} text={text} setText={setPreviewText}
+            peers={peers} examples={available.examples} written={available.written} composable={available.composable} text={text} setText={setPreviewText}
             onAdd={() => setStep(2)} onNext={() => setStep(4)}
           />
         )}

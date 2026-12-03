@@ -33,6 +33,19 @@ export function decompose(ch: string) {
   return { l, v, t, cls, type: cls + (t ? 3 : 0) + 1 }
 }
 
+/** Nearby plain initials with the same vowel and final, in dictionary order. */
+export function comparisonPeers(char: string, available: Set<string>): string[] {
+  const { l } = decompose(char)
+  const base = char.charCodeAt(0) - l * 588
+  const before: string[] = [], after: string[] = []
+  for (const initial of 'ㄱㄴㄷㄹㅁㅂㅅㅇㅈㅊㅋㅌㅍㅎ') {
+    const index = JAMO_L.indexOf(initial)
+    const candidate = String.fromCharCode(base + index * 588)
+    if (index !== l && available.has(candidate)) (index < l ? before : after).push(candidate)
+  }
+  return [...before.slice(-2), ...after].slice(0, 2)
+}
+
 /** What a jamo template cell asks for, from its key (`j:L:<l>:<type>`, `j:V:<v>:<final 0|1>`, `j:T:<t>:0`). */
 export function jamoCell(key: string) {
   const g = (guides.guides as Record<string, { jamo: string; ctx: string; target: string; rest: string }>)[key]

@@ -10,6 +10,7 @@ import GlyphTile from './GlyphTile.tsx'
 import ShapeCanvas, { type Tool } from './ShapeCanvas.tsx'
 
 type Props = {
+  peers?: string[]
   examples: string[]
   project: Project
   glyph: GlyphRec
@@ -158,7 +159,7 @@ export default function GlyphEditor(props: Props) {
         {cell && <SyllableComparison project={props.project} cell={cell} />}
         {jamo && <p className="hint">{props.examples.length ? '이 자모가 실제로 쓰인 글자' : '현재 폰트에서 이 자모를 사용해 조합한 글자가 없어요.'}</p>}
         {(!jamo || (props.examples.length > 0 && family)) && <p className="in-context" style={{ fontFamily: family ? `"${family}", var(--font-ui)` : undefined }}>
-          {jamo ? props.examples.join(' ') : `${prev ?? ''}${glyph.char}${next ?? ''} ${glyph.char}${glyph.char}${glyph.char}`}
+          {jamo ? props.examples.join(' ') : `${prev ?? ''}${glyph.char}${next ?? ''} ${props.peers ? props.peers.join('') + glyph.char : glyph.char.repeat(3)}`}
         </p>}
 
         {sliders.map((it) => (
