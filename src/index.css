@@ -234,3 +234,7 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 .syllable-comparison figcaption { font-size: .85rem; }
 
 .bulk-tools .tidy-control { flex: 1 1 100%; }
+
+.part-surface { position: relative; }
+.part-surface svg { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
+.part-surface rect { fill: rgba(30,140,220,.08); stroke: var(--guide); stroke-width: 1; stroke-dasharray: 3 2; cursor: move; }

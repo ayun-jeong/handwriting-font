@@ -7,6 +7,7 @@ import type { GlyphRec, Project } from '../project.ts'
 import SyllableComparison from './SyllableComparison.tsx'
 import TidyControls from './TidyControls.tsx'
 import GlyphTile from './GlyphTile.tsx'
+import PartEditor from './PartEditor.tsx'
 import ShapeCanvas, { type Tool } from './ShapeCanvas.tsx'
 
 type Props = {
@@ -120,10 +121,13 @@ export default function GlyphEditor(props: Props) {
 
         <div className="editor">
           <figure>
-            <ShapeCanvas
+            {tool === 'select' ? <PartEditor onApply={(part) => save([...strokes, part])}>
+              {(draft) => <ShapeCanvas crop={glyph.crop} base={base} strokes={draft ? [...strokes, draft] : strokes}
+                outlines={draft ? [] : glyph.outlines} kind={glyph.kind} tool={null} size={brush} onStroke={() => {}} />}
+            </PartEditor> : <ShapeCanvas
               crop={glyph.crop} base={base} strokes={strokes} outlines={glyph.outlines} kind={glyph.kind}
               tool={tool} size={brush} onStroke={(s) => save([...strokes, s])}
-            />
+            />}
             <figcaption>
               {tool === 'draw' ? '칸 위를 문질러 잉크를 더해요.' : tool === 'erase' ? '칸 위를 문질러 지워요.' : '검정 = 폰트에 들어갈 모양, 회색 = 사진 속 글씨, 파란 선 = 따낸 윤곽'}
             </figcaption>
@@ -146,6 +150,7 @@ export default function GlyphEditor(props: Props) {
         <div className="brush" role="toolbar" aria-label="모양 고치기">
           <button type="button" id="ge-draw" className={`chip${tool === 'draw' ? ' on' : ''}`} aria-pressed={tool === 'draw'} onClick={() => setTool(tool === 'draw' ? null : 'draw')}>그리기</button>
           <button type="button" id="ge-erase" className={`chip${tool === 'erase' ? ' on' : ''}`} aria-pressed={tool === 'erase'} onClick={() => setTool(tool === 'erase' ? null : 'erase')}>지우기</button>
+          <button type="button" className={`chip${tool === 'select' ? ' on' : ''}`} disabled={!base} aria-pressed={tool === 'select'} onClick={() => setTool(tool === 'select' ? null : 'select')}>부분 선택</button>
           <label htmlFor="ge-brush" className="brush-size">붓 크기</label>
           <input id="ge-brush" type="range" min={2} max={40} step={1} value={brush} onChange={(e) => setBrush(Number(e.target.value))} />
           <button type="button" className="ghost small" disabled={!past.length} onClick={undo}>되돌리기</button>

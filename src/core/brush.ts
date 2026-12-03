@@ -4,15 +4,39 @@
 import { CROP } from './geometry.ts'
 
 /** `pts` are crop pixels (0..CROP) as [x0, y0, x1, y1, ...]; `r` is the brush radius in crop pixels. */
-export type Stroke = { erase: boolean; r: number; pts: number[] }
+export type BrushStroke = { erase: boolean; r: number; pts: number[] }
+
+export type PartMove = { kind: 'part'; x: number; y: number; width: number; height: number; cx: number; cy: number; scale: number }
+export type Stroke = BrushStroke | PartMove
+
+/** Cut from the current mask, then composite only the transformed ink. */
+function movePart(mask: Uint8Array, w: number, p: PartMove) {
+  const k = w / CROP
+  const edge = (x: number) => Math.max(0, Math.min(w, Math.ceil(k * x - 0.5)))
+  const x0 = edge(p.x), y0 = edge(p.y), x1 = edge(p.x + p.width), y1 = edge(p.y + p.height)
+  const source = mask.slice()
+  for (let y = y0; y < y1; y++) mask.fill(0, y * w + x0, y * w + x1)
+  const left = p.cx - p.width * p.scale / 2, top = p.cy - p.height * p.scale / 2
+  const right = edge(left + p.width * p.scale), bottom = edge(top + p.height * p.scale)
+  for (let y = edge(top); y < bottom; y++) {
+    const sy = Math.floor(k * p.y + (y + 0.5 - k * top) / p.scale)
+    for (let x = edge(left); x < right; x++) {
+      const sx = Math.floor(k * p.x + (x + 0.5 - k * left) / p.scale)
+      if (sy >= y0 && sy < y1 && sx >= x0 && sx < x1 && source[sy * w + sx]) mask[y * w + x] = 255
+    }
+  }
+}
 
 /** Paint strokes into a `w`×`w` mask (0 / 255) that covers the crop at `w / CROP` pixels per crop pixel. */
 export function paintStrokes(mask: Uint8Array, w: number, strokes: Stroke[]): void {
-  for (const s of strokes) paintSegments(mask, w, s, 0)
+  for (const s of strokes) {
+    if ('kind' in s) movePart(mask, w, s)
+    else paintSegments(mask, w, s, 0)
+  }
 }
 
 /** Paint the part of one stroke from point `from` on (to extend a stroke that is being drawn). */
-export function paintSegments(mask: Uint8Array, w: number, s: Stroke, from: number): void {
+export function paintSegments(mask: Uint8Array, w: number, s: BrushStroke, from: number): void {
   const k = w / CROP
   const v = s.erase ? 0 : 255
   const r = s.r * k, r2 = r * r

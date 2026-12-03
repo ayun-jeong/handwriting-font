@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react'
-import { paintSegments, paintStrokes, type Stroke } from '../core/brush.ts'
+import { paintSegments, paintStrokes, type BrushStroke, type Stroke } from '../core/brush.ts'
 import { BOX, CROP, INSET, KIND, type Kind } from '../core/geometry.ts'
 import type { Outline } from '../core/tracer.ts'
 
-export type Tool = 'draw' | 'erase' | null
+export type Tool = 'draw' | 'erase' | 'select' | null
 
 type Props = {
   /** CROP×CROP darkness of the cell, as the scanner read it. */
@@ -51,7 +51,7 @@ export default function ShapeCanvas({ crop, base, strokes, outlines, kind, tool,
   }, [crop, w])
 
   // the stroke being drawn, painted into its own copy of the mask; kept until the saved strokes include it
-  const live = useRef<{ stroke: Stroke; mask: Uint8Array; done: boolean } | null>(null)
+  const live = useRef<{ stroke: BrushStroke; mask: Uint8Array; done: boolean } | null>(null)
   const cursor = useRef<[number, number] | null>(null)
 
   const render = useCallback(() => {
@@ -99,7 +99,7 @@ export default function ShapeCanvas({ crop, base, strokes, outlines, kind, tool,
     e.preventDefault()
     e.currentTarget.setPointerCapture(e.pointerId)
     const [x, y] = toCrop(e)
-    const stroke: Stroke = { erase: tool === 'erase', r: size / 2, pts: [round1(x), round1(y)] }
+    const stroke: BrushStroke = { erase: tool === 'erase', r: size / 2, pts: [round1(x), round1(y)] }
     const mask = committed.slice()
     paintSegments(mask, w, stroke, 0)
     live.current = { stroke, mask, done: false }
