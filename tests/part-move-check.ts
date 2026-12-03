@@ -17,3 +17,12 @@ for (const w of [CROP, CROP * 2]) {
   assert.equal(mask[pixel(80, 80)], 255)
   assert.equal(mask.filter(Boolean).length, 64 * k * k + 2)
 }
+
+// The notch in a concave lasso leaves the neighboring stroke in place.
+const ink = new Uint8Array(CROP * CROP)
+const at = (x: number, y: number) => y * CROP + x
+for (const [x, y] of [[22, 28], [28, 22], [28, 28]]) ink[at(x, y)] = 255
+paintStrokes(ink, CROP, [{ kind: 'part', polygon: [[20,20], [30,20], [30,25], [25,25], [25,30], [20,30]],
+  x: 20, y: 20, width: 10, height: 10, cx: 45, cy: 25, scale: 1 }])
+for (const [x, y] of [[42, 28], [48, 22], [28, 28]]) assert.equal(ink[at(x, y)], 255)
+assert.equal(ink.filter(Boolean).length, 3)

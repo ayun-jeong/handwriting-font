@@ -11,6 +11,9 @@ import PartEditor from './PartEditor.tsx'
 import ShapeCanvas, { type Tool } from './ShapeCanvas.tsx'
 
 type Props = {
+  editorText: string
+  setEditorText: (text: string) => void
+  editorRuns: ReturnType<typeof import('./previewRuns.ts').previewRuns>
   peers?: string[]
   examples: string[]
   project: Project
@@ -42,6 +45,7 @@ export default function GlyphEditor(props: Props) {
   const sensitivity = glyph.sensitivity ?? settings.sensitivity
   const dialog = useRef<HTMLDivElement>(null)
   const [base, setBase] = useState<{ mask: Uint8Array | null; w: number } | null>(null)
+  const [selectionVersion, resetSelection] = useState(0)
   const [past, setPast] = useState<Stroke[][]>([])
   const [future, setFuture] = useState<Stroke[][]>([])
   const strokes = glyph.strokes ?? []
@@ -65,12 +69,14 @@ export default function GlyphEditor(props: Props) {
   }
   const undo = () => {
     if (!past.length) return
+    resetSelection((n) => n + 1)
     setPast(past.slice(0, -1))
     setFuture([strokes, ...future])
     onStrokes(past[past.length - 1])
   }
   const redo = () => {
     if (!future.length) return
+    resetSelection((n) => n + 1)
     setFuture(future.slice(1))
     setPast([...past, strokes])
     onStrokes(future[0])
@@ -82,7 +88,9 @@ export default function GlyphEditor(props: Props) {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.isComposing || e.keyCode === 229) return
       if (e.key === 'Escape') onClose()
+      if (e.target instanceof HTMLInputElement && e.target.type === 'text') return
       if (e.key === 'ArrowLeft' && prev && !(e.target instanceof HTMLInputElement)) onGo(prev)
       if (e.key === 'ArrowRight' && next && !(e.target instanceof HTMLInputElement)) onGo(next)
       const k = e.key.toLowerCase()
@@ -121,8 +129,13 @@ export default function GlyphEditor(props: Props) {
 
         <div className="editor">
           <figure>
-            {tool === 'select' ? <PartEditor onApply={(part) => save([...strokes, part])}>
-              {(draft) => <ShapeCanvas crop={glyph.crop} base={base} strokes={draft ? [...strokes, draft] : strokes}
+            <div className="canvas-tools"><button type="button" className={`chip${tool === 'select' ? ' on' : ''}`} disabled={!base} aria-pressed={tool === 'select'} onClick={() => setTool(tool === 'select' ? null : 'select')}>부분 선택</button></div>
+            {tool === 'select' ? <PartEditor key={selectionVersion} onApply={(part, previous, remember) => {
+              const next = [...(previous && strokes.at(-1) === previous ? strokes.slice(0, -1) : strokes), part]
+              if (remember) save(next)
+              else onStrokes(next)
+            }}>
+              {(draft, previous) => <ShapeCanvas crop={glyph.crop} base={base} strokes={draft ? [...(previous && strokes.at(-1) === previous ? strokes.slice(0, -1) : strokes), draft] : strokes}
                 outlines={draft ? [] : glyph.outlines} kind={glyph.kind} tool={null} size={brush} onStroke={() => {}} />}
             </PartEditor> : <ShapeCanvas
               crop={glyph.crop} base={base} strokes={strokes} outlines={glyph.outlines} kind={glyph.kind}
@@ -150,12 +163,12 @@ export default function GlyphEditor(props: Props) {
         <div className="brush" role="toolbar" aria-label="모양 고치기">
           <button type="button" id="ge-draw" className={`chip${tool === 'draw' ? ' on' : ''}`} aria-pressed={tool === 'draw'} onClick={() => setTool(tool === 'draw' ? null : 'draw')}>그리기</button>
           <button type="button" id="ge-erase" className={`chip${tool === 'erase' ? ' on' : ''}`} aria-pressed={tool === 'erase'} onClick={() => setTool(tool === 'erase' ? null : 'erase')}>지우기</button>
-          <button type="button" className={`chip${tool === 'select' ? ' on' : ''}`} disabled={!base} aria-pressed={tool === 'select'} onClick={() => setTool(tool === 'select' ? null : 'select')}>부분 선택</button>
+
           <label htmlFor="ge-brush" className="brush-size">붓 크기</label>
           <input id="ge-brush" type="range" min={2} max={40} step={1} value={brush} onChange={(e) => setBrush(Number(e.target.value))} />
           <button type="button" className="ghost small" disabled={!past.length} onClick={undo}>되돌리기</button>
           <button type="button" className="ghost small" disabled={!future.length} onClick={redo}>다시 하기</button>
-          <button type="button" className="ghost small" disabled={!strokes.length} onClick={() => save([])}>모양 원래대로</button>
+          <button type="button" className="ghost small" disabled={!strokes.length} onClick={() => { resetSelection((n) => n + 1); save([]) }}>모양 원래대로</button>
         </div>
         {!glyph.outlines.length && (
           <p className="hint warn">현재 설정에서 남은 획이 없어요. 이 글자는 폰트에서 빠지고, 자모로 조합할 수 있으면 조합한 글자가 대신 들어가요.</p>
@@ -163,9 +176,15 @@ export default function GlyphEditor(props: Props) {
 
         {cell && <SyllableComparison project={props.project} cell={cell} />}
         {jamo && <p className="hint">{props.examples.length ? '이 자모가 실제로 쓰인 글자' : '현재 폰트에서 이 자모를 사용해 조합한 글자가 없어요.'}</p>}
-        {(!jamo || (props.examples.length > 0 && family)) && <p className="in-context" style={{ fontFamily: family ? `"${family}", var(--font-ui)` : undefined }}>
-          {jamo ? props.examples.join(' ') : `${prev ?? ''}${glyph.char}${next ?? ''} ${props.peers ? props.peers.join('') + glyph.char : glyph.char.repeat(3)}`}
+        <label htmlFor="ge-preview-extra">미리보기에 글자 추가</label>
+        <input id="ge-preview-extra" className="preview-text" type="text" spellCheck={false}
+          placeholder="함께 볼 글자나 단어 입력" value={props.editorText}
+          onChange={(e) => props.setEditorText(e.currentTarget.value)} />
+        {(!jamo || props.examples.length > 0 || props.editorText) && <p className="in-context" style={{ fontFamily: family ? `"${family}", var(--font-ui)` : undefined }}>
+          {jamo ? (family ? props.examples.join(' ') : '') : `${prev ?? ''}${glyph.char}${next ?? ''} ${props.peers ? props.peers.join('') + glyph.char : glyph.char.repeat(3)}`}
+          {props.editorText && <> {props.editorRuns.map((run, i) => <span key={i} className={run.kind}>{run.text}</span>)}</>}
         </p>}
+        {props.editorRuns.some((run) => run.kind === 'miss') && <p className="hint">회색 글자는 아직 이 손글씨 폰트에 없어요.</p>}
 
         {sliders.map((it) => (
           <div key={it.key} className="slider">

@@ -6,7 +6,7 @@ import { CROP } from './geometry.ts'
 /** `pts` are crop pixels (0..CROP) as [x0, y0, x1, y1, ...]; `r` is the brush radius in crop pixels. */
 export type BrushStroke = { erase: boolean; r: number; pts: number[] }
 
-export type PartMove = { kind: 'part'; x: number; y: number; width: number; height: number; cx: number; cy: number; scale: number }
+export type PartMove = { kind: 'part'; polygon?: [number, number][]; x: number; y: number; width: number; height: number; cx: number; cy: number; scale: number }
 export type Stroke = BrushStroke | PartMove
 
 /** Cut from the current mask, then composite only the transformed ink. */
@@ -14,8 +14,25 @@ function movePart(mask: Uint8Array, w: number, p: PartMove) {
   const k = w / CROP
   const edge = (x: number) => Math.max(0, Math.min(w, Math.ceil(k * x - 0.5)))
   const x0 = edge(p.x), y0 = edge(p.y), x1 = edge(p.x + p.width), y1 = edge(p.y + p.height)
-  const source = mask.slice()
-  for (let y = y0; y < y1; y++) mask.fill(0, y * w + x0, y * w + x1)
+  const source = new Uint8Array(mask.length)
+  const cut = (y: number, start: number, end: number) => {
+    const a = y * w + start, b = y * w + end
+    source.set(mask.subarray(a, b), a)
+    mask.fill(0, a, b)
+  }
+  for (let y = y0; y < y1; y++) {
+    if (!p.polygon) { cut(y, x0, x1); continue } // previously saved rectangle
+    const scanY = (y + 0.5) / k
+    const crossings: number[] = []
+    let previous = p.polygon[p.polygon.length - 1]
+    for (const current of p.polygon) {
+      const [ax, ay] = previous, [bx, by] = current
+      if ((ay > scanY) !== (by > scanY)) crossings.push(ax + (scanY - ay) * (bx - ax) / (by - ay))
+      previous = current
+    }
+    crossings.sort((a, b) => a - b)
+    for (let i = 1; i < crossings.length; i += 2) cut(y, edge(crossings[i - 1]), edge(crossings[i]))
+  }
   const left = p.cx - p.width * p.scale / 2, top = p.cy - p.height * p.scale / 2
   const right = edge(left + p.width * p.scale), bottom = edge(top + p.height * p.scale)
   for (let y = edge(top); y < bottom; y++) {

@@ -1,3 +1,4 @@
+import { previewRuns } from './previewRuns.ts'
 import { useMemo, useState } from 'react'
 import type { Counts, Update } from '../App.tsx'
 import type { Stroke } from '../core/brush.ts'
@@ -15,6 +16,8 @@ type Props = {
   family: string | null
   building: boolean
   counts: Counts
+  editorText: string
+  setEditorText: (text: string) => void
   peers: Map<string, string[]>
   examples: Map<string, string[]>
   written: Set<string>
@@ -80,7 +83,7 @@ const GROUPS: { title: string; note?: string; items: SliderDef[] }[] = [
 
 type Filter = 'all' | 'hangul' | 'jamo' | 'latin' | 'off'
 
-export default function AdjustStep({ project, update, family, building, counts, peers, examples, written, composable, text, setText, onAdd, onNext }: Props) {
+export default function AdjustStep({ project, update, family, building, counts, editorText, setEditorText, peers, examples, written, composable, text, setText, onAdd, onNext }: Props) {
   const [size, setSize] = useState(40)
   const [filter, setFilter] = useState<Filter>('all')
   const [selected, setSelected] = useState<Set<string> | null>(null)
@@ -90,16 +93,8 @@ export default function AdjustStep({ project, update, family, building, counts, 
   const [showComposed, setShowComposed] = useState(false)
 
   // runs of characters: written by hand, assembled from jamo, or missing (drawn grey in the system font)
-  const runs = useMemo(() => {
-    const out: { kind: 'have' | 'comp' | 'miss'; text: string }[] = []
-    for (const c of text) {
-      const kind = !c.trim() || written.has(c) ? 'have' : composable.has(c) ? 'comp' : 'miss'
-      const last = out[out.length - 1]
-      if (last && last.kind === kind) last.text += c
-      else out.push({ kind, text: c })
-    }
-    return out
-  }, [text, written, composable])
+  const runs = useMemo(() => previewRuns(text, written, composable), [text, written, composable])
+  const editorRuns = useMemo(() => previewRuns(editorText, written, composable), [editorText, written, composable])
   const missing = useMemo(() => [...new Set([...text].filter((c) => c.trim() && !written.has(c) && !composable.has(c)))], [text, written, composable])
   const composedHere = useMemo(() => new Set([...text].filter((c) => composable.has(c))).size, [text, composable])
 
@@ -275,6 +270,7 @@ export default function AdjustStep({ project, update, family, building, counts, 
       {editing && project.glyphs[editing] && (
         <GlyphEditor
           key={editing}
+          editorText={editorText} setEditorText={setEditorText} editorRuns={editorRuns}
           project={project}
           peers={peers.get(editing)}
           examples={examples.get(editing) ?? []}

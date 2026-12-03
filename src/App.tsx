@@ -29,6 +29,7 @@ export default function App() {
   const [photos, setPhotos] = useState<PhotoItem[]>([])
   const [traceError, setTraceError] = useState('')
   const [retry, setRetry] = useState(0)
+  const [editorText, setEditorText] = useState('')
   const [previewText, setPreviewText] = useState<string | null>(null)
 
   useEffect(() => {
@@ -94,7 +95,7 @@ export default function App() {
   const text = previewText ?? sampleText(have)
   const peers = useMemo(() => new Map(sources.filter((g) => isSyllable(g.key))
     .map((g) => [g.key, comparisonPeers(g.key, have)])), [sources, have])
-  const fontChars = useMemo(() => [...new Set([...text, ...sampleText(have), ...available.written, ...[...peers.values()].flat(), ...[...available.examples.values()].flat()])].join(''), [text, have, available, peers])
+  const fontChars = useMemo(() => [...new Set([...text, ...editorText, ...sampleText(have), ...available.written, ...[...peers.values()].flat(), ...[...available.examples.values()].flat()])].join(''), [text, editorText, have, available, peers])
   const live = useLiveFont(sources, project.settings, project.adjust, fontChars)
 
   const counts: Counts = useMemo(() => {
@@ -145,6 +146,7 @@ export default function App() {
         {step === 3 && (
           <AdjustStep
             project={project} update={update} family={live.family} building={live.building || pending.length > 0} counts={counts}
+            editorText={editorText} setEditorText={setEditorText}
             peers={peers} examples={available.examples} written={available.written} composable={available.composable} text={text} setText={setPreviewText}
             onAdd={() => setStep(2)} onNext={() => setStep(4)}
           />
