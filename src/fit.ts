@@ -43,7 +43,7 @@ export function refit(p: Project): Project {
   }
 
   if (!fitted.latin) {
-    const caps = all.filter((g) => /^[A-Z]$/.test(g.char)).map((g) => bounds(g.outlines)[3])
+    const caps = all.filter((g) => /^[A-Z]$/.test(g.char)).map((g) => height(g.outlines)).filter((h) => h > 0)
     if (caps.length >= 8) { settings.latinScale = fitScale(700, caps); fitted.latin = true }
   }
   return { ...p, settings, fitted }

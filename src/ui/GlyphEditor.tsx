@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Stroke } from '../core/brush.ts'
 import { isJamoKey, jamoLabel, jamoCell } from '../core/compose.ts'
-import { NO_ADJUST, type GlyphAdjust, type Settings } from '../core/layout.ts'
+import { NO_ADJUST, type AutoPlacement, type GlyphAdjust, type Settings } from '../core/layout.ts'
 import { request } from '../engine.ts'
 import type { GlyphRec, Project } from '../project.ts'
 import SyllableComparison from './SyllableComparison.tsx'
@@ -22,7 +22,7 @@ type Props = {
   settings: Settings
   adjust: GlyphAdjust
   /** Offset from autoAlign. */
-  auto: number
+  auto?: AutoPlacement
   /** Stroke weight the glyph's outlines are traced at. */
   onTidy: (level: number) => void
   onSensitivity: (value: number | undefined) => void

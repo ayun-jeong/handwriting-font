@@ -90,7 +90,7 @@ export async function loadProject(id: string): Promise<Project | null> {
   if ((p.settings as Partial<Settings>).align === undefined) {
     settings.composedShift = 0
     const moved = autoAlign(Object.values(p.glyphs).filter((g) => !isJamoKey(g.char)))
-    adjust = Object.fromEntries(Object.entries(p.adjust).map(([k, a]) => [k, moved.has(k) ? { ...a, dy: 0 } : a]))
+    adjust = Object.fromEntries(Object.entries(p.adjust).map(([k, a]) => [k, moved.get(k)?.dy ? { ...a, dy: 0 } : a]))
   }
   return { ...emptyProject(), ...p, traceVersion: p.traceVersion ?? 1, glyphs, settings, adjust, fitted }
 }

@@ -7,7 +7,7 @@ import { ALL_SYLLABLES, isJamoKey, isSyllable, resolveVariants, syllableParts, t
 import syllables from './data/syllables.json' with { type: 'json' }
 import { matchedRadius, matchStroke } from './strokeWidth.ts'
 import type { Kind, Pt } from './geometry.ts'
-import { MID, NO_ADJUST, SIDE, autoAlign, bounds, layoutGlyph, type GlyphAdjust, type Settings } from './layout.ts'
+import { MID, NO_ADJUST, SIDE, autoAlign, bounds, groupScaleAt, layoutGlyph, type GlyphAdjust, type Settings } from './layout.ts'
 import { mapOutlines, type Outline } from './tracer.ts'
 
 export type SourceGlyph = { key: string; kind: Kind; outlines: Outline[] }
@@ -73,7 +73,7 @@ export function buildGlyphSet(sources: SourceGlyph[], s: Settings, adjust: Recor
   const composed = new Set<string>()
   if (!pieces.size) return { glyphs, written, composed }
   const variants = resolveVariants(pieces)
-  const radius = matchedRadius(plain, variants, s.composedScale, (key) => adjust[key]?.scale ?? 1)
+  const radius = matchedRadius(plain, variants, s.composedScale, (key) => (adjust[key]?.scale ?? 1) * groupScaleAt(auto.get(key), s.align))
   const want: string[] = which.scope === 'compare' ? [which.char] : which.scope === 'only' ? [...new Set(which.chars)].filter(isSyllable) : which.scope === 'all' ? ALL_SYLLABLES : ksSyllables()
 
   // Hangul is scaled about the middle of the em box, the same transform layoutGlyph uses for written syllables

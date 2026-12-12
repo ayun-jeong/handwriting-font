@@ -43,8 +43,8 @@ const GROUPS: { title: string; note?: string; items: SliderDef[] }[] = [
   },
   {
     title: '줄 맞춤',
-    note: '칸마다 높이가 들쑥날쑥하게 쓰인 글자를 한 줄에 맞춰요. 한글·기호는 가운데, 영문·숫자는 바닥선에 맞춰요. 0%면 쓴 그대로예요.',
-    items: [{ key: 'align', label: '위아래 맞춤', min: 0, max: 1, step: 0.05, fmt: pct }],
+    note: '직접 쓴 한글은 받침 유무에 따라, 영문은 짧은 글자·위로 긴 글자·아래로 내려가는 글자끼리 높이와 위치를 맞춰요.',
+    items: [{ key: 'align', label: '크기·위치 맞춤', min: 0, max: 1, step: 0.05, fmt: pct }],
   },
   {
     title: '글씨 인식',
@@ -99,7 +99,7 @@ export default function AdjustStep({ project, update, family, building, counts, 
   const composedHere = useMemo(() => new Set([...text].filter((c) => composable.has(c))).size, [text, composable])
 
   // the same per-glyph line-up offsets the font build uses, so tiles show what the font will look like
-  const auto = useMemo(() => autoAlign(Object.values(project.glyphs).filter((g) => !isJamoKey(g.char))), [project.glyphs])
+  const auto = useMemo(() => autoAlign(Object.values(project.glyphs).filter((g) => !isJamoKey(g.char) && !project.adjust[g.char]?.off)), [project.glyphs, project.adjust])
 
   // Persist brush strokes along with the pending trace, including if the user reloads.
   const setStrokes = (char: string, strokes: Stroke[]) => {
@@ -278,7 +278,7 @@ export default function AdjustStep({ project, update, family, building, counts, 
           order={list.map((g) => g.char)}
           settings={s}
           adjust={project.adjust[editing] ?? NO_ADJUST}
-          auto={auto.get(editing) ?? 0}
+          auto={auto.get(editing)}
           weight={s.weight + (project.glyphs[editing].weightOffset ?? 0)}
           onTidy={(level) => setTidy([editing], level)}
           onSensitivity={(value) => update((p) => ({ ...p, glyphs: { ...p.glyphs, [editing]: { ...p.glyphs[editing], sensitivity: value } } }))}

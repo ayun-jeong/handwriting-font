@@ -1,14 +1,14 @@
 import { isJamoKey, jamoCell } from '../core/compose.ts'
 import type { Pt } from '../core/geometry.ts'
-import { bounds, layoutGlyph, svgPath, type GlyphAdjust, type Settings } from '../core/layout.ts'
+import { bounds, layoutGlyph, svgPath, type AutoPlacement, type GlyphAdjust, type Settings } from '../core/layout.ts'
 import { mapOutlines } from '../core/tracer.ts'
 import { composedToFont } from '../core/glyphset.ts'
 import type { GlyphRec } from '../project.ts'
 
-type Props = { glyph: GlyphRec; settings: Settings; adjust: GlyphAdjust; /** Offset from autoAlign. */ auto?: number; className?: string }
+type Props = { glyph: GlyphRec; settings: Settings; adjust: GlyphAdjust; /** Offset from autoAlign. */ auto?: AutoPlacement; className?: string }
 
 /** Written glyphs are drawn as they will be spaced; jamo pieces in place, over the rest of their guide syllable. */
-export default function GlyphTile({ glyph, settings: s, adjust: a, auto = 0, className }: Props) {
+export default function GlyphTile({ glyph, settings: s, adjust: a, auto, className }: Props) {
   if (isJamoKey(glyph.char)) {
     const cell = jamoCell(glyph.char)
     const [x0, y0, x1, y1] = bounds(glyph.outlines)

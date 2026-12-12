@@ -1,0 +1,27 @@
+import assert from 'node:assert/strict'
+import { autoAlign, DEFAULT_SETTINGS, layoutGlyph, MID, NO_ADJUST, type GlyphShape } from '../src/core/layout.ts'
+
+function sample(char: string, height: number, bottom: number): GlyphShape {
+  return { char, kind: char >= '가' ? 'hangul' : 'latin',
+    outlines: [{ hole: false, segs: [[[0, bottom], [50, bottom], [50, bottom + height], [0, bottom + height]]] }] }
+}
+const glyphs = [sample('a', 320, 20), sample('o', 400, 0), sample('v', 480, 72),
+  sample('h', 630, -15), sample('k', 570, 30), sample('g', 530, -110), sample('y', 590, -150),
+  sample('i', 580, -10), sample('j', 710, -145), sample('가', 600, 50), sample('다', 720, 0),
+  sample('각', 700, -30), sample('닥', 800, -100)]
+const placement = autoAlign(glyphs)
+const span = (char: string, align = 1) => {
+  const g = glyphs.find((g) => g.char === char)!
+  const [, low, , high] = layoutGlyph(g, { ...DEFAULT_SETTINGS, align }, NO_ADJUST, placement.get(char)).bounds
+  return [Math.round(low), Math.round(high)]
+}
+for (const char of 'aov') assert.deepEqual(span(char), [0,400])
+for (const char of 'hk') assert.deepEqual(span(char), [0,600])
+for (const char of 'gy') assert.deepEqual(span(char), [-160,400])
+assert.deepEqual(span('j'), [-160,580])
+for (const char of '가다') assert.deepEqual(span(char), [MID - 330, MID + 330])
+for (const char of '각닥') assert.deepEqual(span(char), [MID - 375, MID + 375])
+assert.deepEqual(span('v', 0), [72,552])
+const adjusted = layoutGlyph(glyphs[0], DEFAULT_SETTINGS, { ...NO_ADJUST, dy: 50, scale: 1.1 }, placement.get('a'))
+assert.equal(Math.round(adjusted.bounds[3]), 490)
+console.log('PASS: lowercase, ascenders, descenders, dotted j, Hangul finals, manual adjustments')

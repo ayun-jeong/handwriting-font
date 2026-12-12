@@ -52,46 +52,84 @@ export function bounds(outlines: Outline[]): [number, number, number, number] {
 /** Middle of the em box: Hangul and other full-width glyphs are centred on it. */
 export const MID = 380
 
-const median = (v: number[]) => [...v].sort((a, b) => a - b)[Math.floor(v.length / 2)]
+const median = (values: number[]) => {
+  const sorted = [...values].sort((a, b) => a - b)
+  const mid = Math.floor(sorted.length / 2)
+  return sorted.length ? (sorted[mid] + sorted[(sorted.length - 1) >> 1]) / 2 : undefined
+}
 
-/**
- * Vertical offsets (font units, before scaling) that put every glyph on a common line, so text doesn't bounce
- * with where each cell happened to be written in: Hangul and other full-width glyphs are centred on MID;
- * Latin letters, digits and a few signs sit on the baseline; g p q y, j and Q, which reach below it, are placed
- * by their top instead (x-height, the dot of i, cap height). Other punctuation keeps its written position.
- */
-export function autoAlign(glyphs: GlyphShape[]): Map<string, number> {
-  const out = new Map<string, number>()
-  const box = new Map(glyphs.filter((g) => g.outlines.length).map((g) => [g.char, bounds(g.outlines)]))
-  const heights = (re: RegExp) => [...box].filter(([c]) => re.test(c)).map(([, b]) => b[3] - b[1])
-  const xs = heights(/^[acemnorsuvwxz]$/), caps = heights(/^[A-PR-Z]$/), dotI = heights(/^i$/)
-  const xTop = xs.length >= 3 ? median(xs) : null, capTop = caps.length >= 3 ? median(caps) : null
-  const iTop = dotI.length ? dotI[0] : null
-  for (const g of glyphs) {
-    const b = box.get(g.char)
-    if (!b) continue
-    const [, y0, , y1] = b
-    let dy = 0
-    if (g.kind === 'hangul') dy = MID - (y0 + y1) / 2
-    else if (/^[A-PR-Z0-9a-fh-ik-or-xz.:!?%&#₩€¥£…]$/.test(g.char)) dy = -y0
-    else if (/^[gpqy]$/.test(g.char) && xTop !== null) dy = xTop - y1
-    else if (g.char === 'j' && iTop !== null) dy = iTop - y1
-    else if (g.char === 'Q' && capTop !== null) dy = capTop - y1
-    if (dy) out.set(g.char, dy)
+function heightGroup(c: string) {
+  if (c.length === 1 && c >= '가' && c <= '힣') return (c.charCodeAt(0) - 0xac00) % 28 ? 'closed' : 'open'
+  if (/^[acemnorsuvwxz]$/.test(c)) return 'short'
+  if (/^[bdfhklt]$/.test(c)) return 'tall'
+  if (/^[gpqy]$/.test(c)) return 'tail'
+  if (/^[A-PR-Z]$/.test(c)) return 'caps'
+  if (/^[0-9]$/.test(c)) return 'digits'
+  return ''
+}
+
+export type AutoPlacement = { anchor: number; dy: number; scale: number }
+
+/** Group heights come from the whole project so every preview and export uses the same references. */
+export function autoAlign(glyphs: GlyphShape[]): Map<string, AutoPlacement> {
+  const measured = glyphs.filter((g) => g.outlines.length).map((g) => {
+    const [, bottom, , top] = bounds(g.outlines)
+    return { char: g.char, kind: g.kind, group: heightGroup(g.char), bottom, top, height: top - bottom }
+  }).filter((g) => g.height > 0)
+  const groups = new Map<string, number[]>()
+  for (const g of measured) {
+    if (!g.group) continue
+    const heights = groups.get(g.group) ?? []
+    heights.push(g.height)
+    groups.set(g.group, heights)
+  }
+  const target = new Map([...groups].map(([group, heights]) => [group, median(heights)!]))
+  const xHeight = target.get('short') ?? (target.get('tail') ?? target.get('tall') ?? target.get('caps') ?? 560) * 0.72
+  const tall = target.get('tall') ?? target.get('caps') ?? xHeight * 1.4
+  const dotted = measured.find((g) => g.char === 'i')?.height ?? tall
+  const depth = Math.max(xHeight * 0.15, Math.min(xHeight * 0.75, (target.get('tail') ?? xHeight * 1.4) - xHeight))
+  const out = new Map<string, AutoPlacement>()
+  for (const g of measured) {
+    let height = target.get(g.group) ?? g.height
+    let anchor = g.bottom, line = 0
+    if (g.kind === 'hangul') {
+      anchor = (g.top + g.bottom) / 2
+      line = MID
+      if (!g.group) height = g.height
+    } else if (g.group === 'tail' || g.char === 'j') {
+      anchor = g.top
+      line = g.char === 'j' ? dotted : xHeight
+      height = line + depth
+    } else if (g.char === 'Q') {
+      anchor = g.top
+      line = target.get('caps') ?? tall
+      height = g.height
+    } else if (!g.group) {
+      height = g.height
+      if (!/^[i.:!?%&#₩€¥£…]$/.test(g.char)) continue
+    }
+    // Limit the correction on exceptionally tiny marks or oversized scans.
+    out.set(g.char, { anchor, dy: line - anchor, scale: Math.max(0.65, Math.min(1.55, height / g.height)) })
   }
   return out
 }
 
-/** `auto` is the glyph's offset from autoAlign; it is applied at the strength set by `s.align`. */
-export function layoutGlyph(g: GlyphShape, s: Settings, adj: GlyphAdjust = NO_ADJUST, auto = 0): LaidGlyph {
+export const groupScaleAt = (auto: AutoPlacement | undefined, strength: number) => 1 + strength * ((auto?.scale ?? 1) - 1)
+
+export function layoutGlyph(g: GlyphShape, s: Settings, adj: GlyphAdjust = NO_ADJUST, auto?: AutoPlacement): LaidGlyph {
   const hangul = g.kind === 'hangul'
   const scale = (hangul ? s.hangulScale : s.latinScale) * adj.scale
   const [bx0, , bx1] = bounds(g.outlines)
   const ax = (bx0 + bx1) / 2
-  const ay = hangul ? MID : 0 // Hangul scales about the middle of the em box, Latin about the baseline
-  const pre = s.align * auto
+  const ay = hangul ? MID : 0
+  const groupScale = groupScaleAt(auto, s.align)
+  const anchor = auto?.anchor ?? 0
+  const pre = s.align * (auto?.dy ?? 0)
   const lift = (hangul ? s.hangulShift : s.latinShift) + adj.dy
-  let outlines = mapOutlines(g.outlines, ([x, y]): Pt => [ax + (x - ax) * scale, ay + (y + pre - ay) * scale + lift])
+  let outlines = mapOutlines(g.outlines, ([x, y]): Pt => [
+    ax + (x - ax) * groupScale * scale,
+    ay + (anchor + (y - anchor) * groupScale + pre - ay) * scale + lift,
+  ])
   const [x0, y0, x1, y1] = bounds(outlines)
   const left = SIDE + s.tracking / 2
   const dx = left - x0 + adj.dx
