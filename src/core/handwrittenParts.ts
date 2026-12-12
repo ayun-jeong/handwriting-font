@@ -62,6 +62,16 @@ function occupied(rows: Uint8Array, region: Rect): Rect | null {
   return pixels >= 6 ? [l, b, r, t] : null
 }
 
+/** Fractional top of the final and bottom of the body, when the scan separates them. */
+export function finalBands(outlines: Outline[]): [number, number] | null {
+  const ink = inkMap(outlines)
+  const pair = split(ink, [0, 0, N, N], 1, N * .39)
+  if (!pair) return null
+  const final = occupied(ink.rows, pair[0]), body = occupied(ink.rows, pair[1])
+  if (!final || !body || body[1] <= final[3]) return null
+  return [final[3] / N, body[1] / N]
+}
+
 export function fitHandwrittenParts(written: { key: string; outlines: Outline[] }[], raw: Map<string, Outline[]>,
   adjusted: Map<string, Outline[]>, strength: number) {
   if (!strength) return adjusted

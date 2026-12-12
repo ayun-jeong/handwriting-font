@@ -30,7 +30,7 @@ export default function SyllableComparison({ project, cell }: Props) {
       {active && assembled?.type === 'composite' ? <svg aria-hidden="true" viewBox={frame(assembled.advance)}>
         {assembled.components.map((part) => {
           const piece = simple.find((g) => g.name === part.name)!
-          return <path key={part.name} transform={`translate(${part.dx} ${-part.dy})`} d={svgPath(piece.outlines)} />
+          return <path key={part.name} transform={`translate(${part.dx} ${-part.dy}) scale(${part.sx} ${part.sy})`} d={svgPath(piece.outlines)} />
         })}
       </svg> : active ? <GlyphTile glyph={glyphs[cell.key]} settings={settings} adjust={adjust[cell.key] ?? NO_ADJUST} />
         : <p className="hint">이 자모를 켜고 획을 남겨 주세요.</p>}

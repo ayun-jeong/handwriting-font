@@ -3,9 +3,9 @@
 //
 // Assembled syllables are TrueType composites that reference the jamo variant glyphs, which keeps a full
 // 11,172-syllable font small (a few hundred KB instead of several MB).
-import { ALL_SYLLABLES, isJamoKey, isSyllable, resolveVariants, syllableParts, type Rect, type VariantId } from './compose.ts'
+import { ALL_SYLLABLES, decompose, isJamoKey, isSyllable, resolveVariants, syllableParts, type Rect, type VariantId } from './compose.ts'
 import syllables from './data/syllables.json' with { type: 'json' }
-import { fitHandwrittenParts } from './handwrittenParts.ts'
+import { finalBands, fitHandwrittenParts } from './handwrittenParts.ts'
 import { matchStroke, strokeWidth } from './strokeWidth.ts'
 import type { Kind, Pt } from './geometry.ts'
 import { MID, NO_ADJUST, SIDE, autoAlign, bounds, median, hangulSize, syllableSizeAxis, layoutGlyph, type GlyphAdjust, type Settings } from './layout.ts'
@@ -14,7 +14,7 @@ import { mapOutlines, type Outline } from './tracer.ts'
 export type SourceGlyph = { key: string; kind: Kind; outlines: Outline[] }
 
 export type SimpleGlyph = { type: 'simple'; name: string; unicode?: number; outlines: Outline[]; advance: number; bounds: Rect }
-export type CompositeGlyph = { type: 'composite'; name: string; unicode: number; components: { name: string; dx: number; dy: number }[]; advance: number; bounds: Rect }
+export type CompositeGlyph = { type: 'composite'; name: string; unicode: number; components: { name: string; dx: number; dy: number; sx: number; sy: number }[]; advance: number; bounds: Rect }
 export type FontGlyph = SimpleGlyph | CompositeGlyph
 
 /** Which Hangul syllables to assemble: all 11,172, the 2,350 of KS X 1001, or only those in `only`. */
@@ -66,6 +66,14 @@ export function buildGlyphSet(sources: SourceGlyph[], s: Settings, adjust: Recor
   const written = new Set<string>()
   const auto = autoAlign(plain.map((g) => ({ char: g.key, kind: g.kind, outlines: g.outlines })))
   const widths: number[][] = [[], []], heights: number[][] = [[], []], centres: number[][] = [[], []]
+  const directBoxes = new Map<string, Rect>()
+  const bandsByChar = new Map<string, [number, number]>()
+  const bandSamples = new Map<string, [number, number][]>()
+  const cohorts = new Map<string, Rect[]>()
+  const cohortKeys = (ch: string) => {
+    const { v, t, type } = decompose(ch)
+    return [`v${v}:t${t}`, `type${type}`]
+  }
   const penWidths: number[] = []
   for (const g of plain) {
     if (which.scope === 'compare' && !isSyllable(g.key) && g.key !== which.char) continue
@@ -74,6 +82,21 @@ export function buildGlyphSet(sources: SourceGlyph[], s: Settings, adjust: Recor
       const group = syllableSizeAxis(g.key)
       const [left, bottom, right, top] = laid.bounds
       if (right > left) widths[group].push(right - left)
+      if (right > left && top > bottom) {
+        directBoxes.set(g.key, laid.bounds)
+        const bands = group ? finalBands(g.outlines) : null
+        if (bands) bandsByChar.set(g.key, bands)
+        for (const key of cohortKeys(g.key)) {
+          if (bands) {
+            const samples = bandSamples.get(key) ?? []
+            samples.push(bands)
+            bandSamples.set(key, samples)
+          }
+          const boxes = cohorts.get(key) ?? []
+          boxes.push(laid.bounds)
+          cohorts.set(key, boxes)
+        }
+      }
       heights[group].push(top - bottom)
       centres[group].push((top + bottom) / 2)
       penWidths.push(strokeWidth(laid.outlines))
@@ -142,6 +165,25 @@ export function buildGlyphSet(sources: SourceGlyph[], s: Settings, adjust: Recor
     }
     return v
   }
+  // Match the final ink box in both axes. A shared vowel and final (e.g. 밝/맑)
+  // is a closer reference than the median height of every syllable with a final.
+  const references = new Map<string, Rect>()
+  for (const [key, boxes] of cohorts) {
+    const left = median(boxes.map((b) => b[0]))!
+    const width = median(boxes.map((b) => b[2] - b[0]))!
+    const centre = median(boxes.map((b) => (b[1] + b[3]) / 2))!
+    const height = median(boxes.map((b) => b[3] - b[1]))!
+    references.set(key, [left, centre - height / 2, left + width, centre + height / 2])
+  }
+  const referenceBands = new Map([...bandSamples].map(([key, samples]) =>
+    [key, [median(samples.map((v) => v[0]))!, median(samples.map((v) => v[1]))!]]))
+  const manualScale = s.composedScale / fitted
+  const fitAxis = (wanted: number, actual: number) => {
+    if (!actual || !wanted) return 1
+    const ratio = Math.max(.65, Math.min(1.55, wanted * manualScale / actual))
+    // The same F2Dot14 factor is used by the TrueType, CFF and on-screen paths.
+    return Math.round((1 + s.align * (ratio - 1)) * 16384) / 16384
+  }
   const composites: CompositeGlyph[] = []
   for (const ch of want) {
     if (which.scope !== 'compare' && written.has(ch)) continue
@@ -165,16 +207,38 @@ export function buildGlyphSet(sources: SourceGlyph[], s: Settings, adjust: Recor
       }
     }
     const bs = components.map((v) => v.bounds)
-    const line = (targetCentre[group] ?? (MID + s.hangulShift)) + s.composedShift * s.hangulScale
+    const [sameEnding, sameLayout] = cohortKeys(ch)
+    const reference = directBoxes.get(ch) ?? references.get(sameEnding) ?? references.get(sameLayout)
+    const centre = reference ? (reference[1] + reference[3]) / 2 : targetCentre[group]
+    const line = (centre ?? (MID + s.hangulShift)) + s.composedShift * s.hangulScale
     const x0 = Math.min(...bs.map((b) => b[0])), y0 = Math.min(...bs.map((b) => b[1]))
     const x1 = Math.max(...bs.map((b) => b[2])), y1 = Math.max(...bs.map((b) => b[3]))
-    const dx = Math.round(SIDE + s.tracking / 2 - x0)
-    const dy = Math.round(s.align * (line - (y0 + y1) / 2))
+    const sx = reference ? fitAxis(reference[2] - reference[0], x1 - x0) : 1
+    const sy = reference ? fitAxis(reference[3] - reference[1], y1 - y0) : 1
+    const bearing = SIDE + s.tracking / 2
+    const dx = Math.round(bearing + s.align * ((reference?.[0] ?? bearing) - bearing) - x0 * sx)
+    const dy = Math.round(s.align * (line - (y0 + y1) / 2) + (1 - sy) * (y0 + y1) / 2)
+    const bands = bandsByChar.get(ch) ?? referenceBands.get(sameEnding) ?? referenceBands.get(sameLayout)
+    const transforms = components.map((p) => ({ name: p.name, dx, dy, sx, sy }))
+    if (bands && components.length === 3 && s.align && reference) {
+      const fullHeight = y1 - y0
+      const bodyHeight = y1 - Math.min(bs[0][1], bs[1][1])
+      const finalHeight = bs[2][3] - y0
+      for (const [i, transform] of transforms.entries()) {
+        const final = i === 2
+        const span = final ? finalHeight : bodyHeight
+        if (span <= 0) continue
+        const ratio = fullHeight * (final ? bands[0] : 1 - bands[1]) / span
+        const adjusted = sy * (1 + s.align * (Math.max(.75, Math.min(1.25, ratio)) - 1))
+        transform.sy = Math.min(1.99, Math.round(adjusted * 16384) / 16384)
+        transform.dy = Math.round(dy + (sy - transform.sy) * (final ? y0 : y1))
+      }
+    }
     composites.push({
       type: 'composite', name: glyphName(ch), unicode: ch.charCodeAt(0),
-      components: components.map((p) => ({ name: p.name, dx, dy })),
-      advance: Math.max(50, Math.round(x1 - x0 + 2 * SIDE + s.tracking)),
-      bounds: [x0 + dx, y0 + dy, x1 + dx, y1 + dy],
+      components: transforms,
+      advance: Math.max(50, Math.round((x1 - x0) * sx + 2 * SIDE + s.tracking)),
+      bounds: [x0 * sx + dx, y0 * sy + dy, x1 * sx + dx, y1 * sy + dy],
     })
     composed.add(ch)
   }

@@ -3,6 +3,7 @@ import { DEFAULT_SETTINGS, hangulSize } from '../src/core/layout.ts'
 import assert from 'node:assert/strict'
 import type { Pt } from '../src/core/geometry.ts'
 import type { Outline } from '../src/core/tracer.ts'
+import { mapOutlines } from '../src/core/tracer.ts'
 import { matchStroke, strokeWidth } from '../src/core/strokeWidth.ts'
 
 function rectangle(x: number, y: number, width: number, height: number, hole = false): Outline {
@@ -35,9 +36,12 @@ function compare(weightMatch: number) {
   const pieces = assembled.components.flatMap((c) => {
     const g = glyphs.find((item) => item.name === c.name)
     assert(g?.type === 'simple')
-    return g.outlines
+    return mapOutlines(g.outlines, ([x, y]) => [x * c.sx + c.dx, y * c.sy + c.dy])
   })
+  const plain = buildGlyphSet(sources.filter((g) => !g.key.startsWith('j:')), settings, {}, { scope: 'only', chars: '가' })
+  assert.deepEqual(direct, plain.glyphs.find((g) => g.unicode === direct.unicode))
   const a = direct.bounds, b = assembled.bounds
+  for (let axis = 0; axis < 2; axis++) assert(Math.abs((a[axis + 2] - a[axis]) - (b[axis + 2] - b[axis])) < 1)
   assert(Math.abs((a[1] + a[3]) - (b[1] + b[3])) <= 2)
   assert(Math.abs(hangulSize(0, a[2] - a[0], a[3] - a[1]) - hangulSize(0, b[2] - b[0], b[3] - b[1])) < 35)
   return Math.abs(strokeWidth(direct.outlines) - strokeWidth(pieces))
