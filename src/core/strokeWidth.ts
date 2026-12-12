@@ -63,13 +63,31 @@ function offsetStroke(outlines: Outline[], radius: number): Outline[] {
     offset.Execute(result, r * precision)
     const clean = Clipper.Clipper.CleanPolygons(result, precision * 0.4).filter((p) => p.length >= 3)
     if (clean.length !== paths.length || clean.filter((p) => !Clipper.Clipper.Orientation(p)).length !== holes) continue
-    return clean.map((path) => {
-      const points: Pt[] = path.map((p) => [p.X / precision, p.Y / precision])
-      return { hole: !Clipper.Clipper.Orientation(path), segs: points.map((a, i) => {
-        const b = points[(i + 1) % points.length]
-        return [a, a, b, b]
-      }) }
-    })
+    return pathsToOutlines(clean)
   }
   return outlines
+}
+
+function pathsToOutlines(paths: Clipper.Paths): Outline[] {
+  return paths.map((path) => {
+    const points: Pt[] = path.map((p) => [p.X / precision, p.Y / precision])
+    return { hole: !Clipper.Clipper.Orientation(path), segs: points.map((a, i) => {
+      const b = points[(i + 1) % points.length]
+      return [a, a, b, b]
+    }) }
+  })
+}
+
+/** Intersect the original ink with the union of the hand-drawn loops, keeping counters. */
+export function selectInk(outlines: Outline[], loops: Pt[][]): Outline[] {
+  const clip = new Clipper.Clipper()
+  clip.AddPaths(measure(outlines).paths, Clipper.PolyType.ptSubject, true)
+  for (const loop of loops) {
+    const path = loop.map(([x, y]) => ({ X: Math.round(x * precision), Y: Math.round(y * precision) }))
+    if (!Clipper.Clipper.Orientation(path)) path.reverse()
+    clip.AddPath(path, Clipper.PolyType.ptClip, true)
+  }
+  const result: Clipper.Paths = []
+  clip.Execute(Clipper.ClipType.ctIntersection, result, Clipper.PolyFillType.pftNonZero, Clipper.PolyFillType.pftNonZero)
+  return pathsToOutlines(result)
 }

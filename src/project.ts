@@ -39,6 +39,7 @@ export type Project = {
   settings: Settings
   adjust: Record<string, GlyphAdjust>
   useWrittenJamo?: boolean
+  manualDonors?: Record<string, import('./core/extractJamo.ts').ManualDonor>
   jamoDonors?: Record<string, string | null>
   preferSheetJamo?: Record<string, boolean>
   editorText?: string

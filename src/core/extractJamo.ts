@@ -27,6 +27,19 @@ function gap(groups: Contour[], axis: 0 | 1, expected: number) {
   return cut ? { low: sorted.slice(0, cut), high: sorted.slice(cut), score: best } : null
 }
 
+export type ManualDonor = { donor: string; outlines: Outline[] }
+
+export function placeSelection(g: SourceGlyph, selected: Outline[], key: string): ManualDonor {
+  const [x0, y0, x1, y1] = bounds(g.outlines)
+  const size = Math.max(1, x1 - x0, y1 - y0)
+  const { cls, type, t } = decompose(g.key)
+  const [, role, id] = key.split(':')
+  const normalized = mapOutlines(selected, ([x,y]) => [500 + (x - (x0+x1)/2)*800/size, 380 + (y - (y0+y1)/2)*800/size])
+  const outlines = role === 'T' ? normalizeFinal(normalized, cls) :
+    fitDonorSlot(normalized, 'j:' + role + ':' + id + ':' + (role === 'L' ? type : Number(!!t)), key)
+  return { donor: g.key, outlines }
+}
+
 function extract(g: SourceGlyph): Piece[] {
   const cached = cache.get(g.outlines)
   if (cached?.donor === g.key) return cached.pieces

@@ -259,3 +259,4 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 .extracted-parts span { font-size: .85rem; }
 
 .extracted-parts button[aria-pressed="true"], .donor-picker .chip[aria-pressed="true"] { outline: 2px solid currentColor; outline-offset: -2px; }
+.ink-selection > svg { display: block; width: min(100%, 18rem); aspect-ratio: 1; border: 1px solid #aebdc8; border-radius: .5rem; touch-action: none; cursor: crosshair; margin: .5rem 0; }

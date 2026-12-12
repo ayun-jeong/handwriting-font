@@ -12,7 +12,6 @@ import GlyphTile from './GlyphTile.tsx'
 import type { Tool } from './ShapeCanvas.tsx'
 
 type Props = {
-  donors: Map<string, Piece[]>
   pieces: Map<string, Piece>
   project: Project
   update: Update
@@ -90,7 +89,7 @@ const GROUPS: { title: string; note?: string; items: SliderDef[] }[] = [
 
 type Filter = 'all' | 'hangul' | 'jamo' | 'latin' | 'off'
 
-export default function AdjustStep({ donors, pieces, project, update, family, building, counts, editorText, setEditorText, editing, setEditing, comparison, peers, examples, written, composable, text, setText, onAdd, onNext }: Props) {
+export default function AdjustStep({ pieces, project, update, family, building, counts, editorText, setEditorText, editing, setEditing, comparison, peers, examples, written, composable, text, setText, onAdd, onNext }: Props) {
   const [size, setSize] = useState(40)
   const [filter, setFilter] = useState<Filter>('all')
   const [selected, setSelected] = useState<Set<string> | null>(null)
@@ -276,8 +275,13 @@ export default function AdjustStep({ donors, pieces, project, update, family, bu
       {editing && project.glyphs[editing] && (
         <GlyphEditor
           key={editing}
-          donors={donors} pieces={pieces}
-          onDonor={(key, donor) => update(p => ({ ...p, jamoDonors: { ...p.jamoDonors, [key]: donor } }))}
+          pieces={pieces}
+          onDonor={(key, manual) => update(p => {
+            const manualDonors = { ...p.manualDonors }
+            if (manual) manualDonors[key] = manual
+            else delete manualDonors[key]
+            return { ...p, manualDonors, jamoDonors: { ...p.jamoDonors, [key]: null } }
+          })}
           editorText={editorText} setEditorText={setEditorText} editorRuns={editorRuns}
           project={project}
           peers={peers.length ? peers : undefined} comparison={comparison}

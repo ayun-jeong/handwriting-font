@@ -196,3 +196,9 @@ export function fitScale(target: number, heights: number[]): number {
   return Math.round(Math.min(1.5, Math.max(0.8, target / v)) * 100) / 100
 }
 
+
+export function inkFrame(outlines: Outline[]) {
+  const [l,b,r,t] = bounds(outlines)
+  const size = Math.max(1,r-l,t-b) * 1.2
+  return [(l+r-size)/2,(-t-b-size)/2,size,size].join(' ')
+}

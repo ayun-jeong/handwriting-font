@@ -177,7 +177,7 @@ export default function GlyphEditor(props: Props) {
         )}
 
         {(cell || /^[가-힣]$/.test(glyph.char)) &&
-          <DonorPicker char={glyph.char} donors={props.donors} pieces={props.pieces} onDonor={props.onDonor} />}
+          <DonorPicker char={glyph.char} glyphs={props.project.glyphs} pieces={props.pieces} onDonor={props.onDonor} />}
         {cell && <SyllableComparison hasDonor={props.pieces.has(cell.key)} project={props.project} cell={cell} comparison={props.comparison} />}
         {jamo && <p className="hint">{props.examples.length ? '이 자모가 실제로 쓰인 글자' : '현재 폰트에서 이 자모를 사용해 조합한 글자가 없어요.'}</p>}
         <label htmlFor="ge-preview-extra">미리보기에 글자 추가</label>

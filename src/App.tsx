@@ -112,11 +112,16 @@ function Workspace({ id, initial, entries, onOpen }: {
     () => Object.values(project.glyphs).map((g) => ({ key: g.char, kind: g.kind, outlines: g.outlines })),
     [project.glyphs],
   )
-  const needDonors = !!(project.useWrittenJamo || editing || project.jamoDonors)
+  const needDonors = !!(project.useWrittenJamo || Object.values(project.jamoDonors ?? {}).some(Boolean))
   const donors = useMemo(() => needDonors ? donorIndex(scanned, project.adjust) : new Map(),
     [needDonors, scanned, project.adjust])
-  const pieces = useMemo(() => selectedPieces(donors, project.jamoDonors ?? {}, !!project.useWrittenJamo,
-    project.preferSheetJamo ?? {}), [donors, project.jamoDonors, project.useWrittenJamo, project.preferSheetJamo])
+  const pieces = useMemo(() => {
+    const result = selectedPieces(donors, project.jamoDonors ?? {}, !!project.useWrittenJamo, project.preferSheetJamo ?? {})
+    for (const [key, manual] of Object.entries(project.manualDonors ?? {})) {
+      result.set(key, { ...manual, key, score: 1 })
+    }
+    return result
+  }, [donors, project.jamoDonors, project.useWrittenJamo, project.preferSheetJamo, project.manualDonors])
   const sources = useMemo(() => {
     if (!pieces.size) return scanned
     return [...scanned.filter(g => !pieces.has(g.key)),
@@ -211,7 +216,7 @@ function Workspace({ id, initial, entries, onOpen }: {
           <AdjustStep
             project={project} update={update} family={live.family} building={live.building || pending.length > 0} counts={counts}
             editorText={editorText} setEditorText={(editorText) => update((p) => ({ ...p, editorText }))}
-            donors={donors} pieces={pieces} editing={editing} setEditing={setEditing} comparison={live.comparison} peers={peers} examples={available.examples} written={available.written} composable={available.composable} text={text} setText={(previewText) => update((p) => ({ ...p, previewText }))}
+            pieces={pieces} editing={editing} setEditing={setEditing} comparison={live.comparison} peers={peers} examples={available.examples} written={available.written} composable={available.composable} text={text} setText={(previewText) => update((p) => ({ ...p, previewText }))}
             onAdd={() => setStep(2)} onNext={() => setStep(4)}
           />
         )}
