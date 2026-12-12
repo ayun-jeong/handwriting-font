@@ -44,6 +44,10 @@ type Props = DonorPickerProps & {
 /** Opened per glyph (the parent keys it by the glyph), so the undo history belongs to one glyph. */
 export default function GlyphEditor(props: Props) {
   const { glyph, order, settings, adjust, auto, weight, family, tool, setTool, brush, setBrush, onChange, onStrokes, onGo, onClose } = props
+  const [selectedSlot, setSelectedSlot] = useState<string | null>(null)
+  const selectedPart = selectedSlot ? props.pieces.get(selectedSlot) : undefined
+  const previewGlyph = selectedPart ? { ...glyph, char: selectedPart.key, outlines: selectedPart.outlines } : glyph
+  const donor = props.pieces.get(glyph.char) ?? selectedPart
   const sensitivity = glyph.sensitivity ?? settings.sensitivity
   const dialog = useRef<HTMLDivElement>(null)
   const [base, setBase] = useState<{ mask: Uint8Array | null; w: number } | null>(null)
@@ -148,8 +152,8 @@ export default function GlyphEditor(props: Props) {
             </figcaption>
           </figure>
           <figure>
-            <GlyphTile glyph={glyph} settings={settings} adjust={adjust} auto={auto} className="crop result" />
-            <figcaption>{jamo ? '인식한 자모 · 아래 예시 글자에서 조합 후 굵기를 확인하세요.' : '폰트에 들어갈 모양(옅은 띠 = 글자 폭)'}</figcaption>
+            <GlyphTile glyph={previewGlyph} settings={settings} adjust={selectedPart ? props.project.adjust[selectedPart.key] ?? NO_ADJUST : adjust} auto={auto} className="crop result" />
+            <figcaption>{donor ? `‘${donor.donor}’에서 가져온 자모 · 조합에 쓸 모양` : jamo ? '인식한 자모 · 아래 예시 글자에서 조합 후 굵기를 확인하세요.' : '폰트에 들어갈 모양(옅은 띠 = 글자 폭)'}</figcaption>
           </figure>
         </div>
 
@@ -177,8 +181,8 @@ export default function GlyphEditor(props: Props) {
         )}
 
         {(cell || /^[가-힣]$/.test(glyph.char)) &&
-          <DonorPicker char={glyph.char} glyphs={props.project.glyphs} pieces={props.pieces} onDonor={props.onDonor} />}
-        {cell && <SyllableComparison hasDonor={props.pieces.has(cell.key)} project={props.project} cell={cell} comparison={props.comparison} />}
+          <DonorPicker char={glyph.char} glyphs={props.project.glyphs} pieces={props.pieces} onDonor={(key, manual) => { if (!jamo) setSelectedSlot(manual ? key : null); props.onDonor(key, manual) }} />}
+        {cell && <SyllableComparison donorOutlines={props.pieces.get(cell.key)?.outlines} project={props.project} cell={cell} comparison={props.comparison} />}
         {jamo && <p className="hint">{props.examples.length ? '이 자모가 실제로 쓰인 글자' : '현재 폰트에서 이 자모를 사용해 조합한 글자가 없어요.'}</p>}
         <label htmlFor="ge-preview-extra">미리보기에 글자 추가</label>
         <input id="ge-preview-extra" className="preview-text" type="text" spellCheck={false}

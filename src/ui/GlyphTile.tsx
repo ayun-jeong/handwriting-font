@@ -6,15 +6,15 @@ import { mapOutlines } from '../core/tracer.ts'
 import { composedToFont } from '../core/glyphset.ts'
 import type { GlyphRec } from '../project.ts'
 
-type Props = { glyph: GlyphRec; settings: Settings; adjust: GlyphAdjust; /** Offset from autoAlign. */ auto?: AutoPlacement; className?: string }
+type Props = { outlines?: GlyphRec['outlines']; glyph: GlyphRec; settings: Settings; adjust: GlyphAdjust; /** Offset from autoAlign. */ auto?: AutoPlacement; className?: string }
 
 /** Written glyphs are drawn as they will be spaced; jamo pieces in place, over the rest of their guide syllable. */
-function GlyphTile({ glyph, settings: s, adjust: a, auto, className }: Props) {
+function GlyphTile({ glyph, outlines = glyph.outlines, settings: s, adjust: a, auto, className }: Props) {
   if (isJamoKey(glyph.char)) {
     const cell = jamoCell(glyph.char)
-    const [x0, y0, x1, y1] = bounds(glyph.outlines)
+    const [x0, y0, x1, y1] = bounds(outlines)
     const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2
-    const placed = mapOutlines(glyph.outlines, ([x, y]): Pt => composedToFont([cx + (x - cx) * a.scale + a.dx, cy + (y - cy) * a.scale + a.dy], s))
+    const placed = mapOutlines(outlines, ([x, y]): Pt => composedToFont([cx + (x - cx) * a.scale + a.dx, cy + (y - cy) * a.scale + a.dy], s))
     // the guide paths are in font units (y up); draw them through the same transform, flipped for SVG
     const [ox, oy] = composedToFont([0, 0], s), [ux] = composedToFont([1, 0], s)
     const k = ux - ox
@@ -36,6 +36,6 @@ function GlyphTile({ glyph, settings: s, adjust: a, auto, className }: Props) {
   )
 }
 
-export default memo(GlyphTile, (a, b) => a.glyph === b.glyph && a.settings === b.settings &&
+export default memo(GlyphTile, (a, b) => a.glyph === b.glyph && a.outlines === b.outlines && a.settings === b.settings &&
   a.adjust === b.adjust && a.className === b.className && a.auto?.anchor === b.auto?.anchor &&
   a.auto?.dy === b.auto?.dy && a.auto?.scale === b.auto?.scale && a.auto?.targetWidth === b.auto?.targetWidth)

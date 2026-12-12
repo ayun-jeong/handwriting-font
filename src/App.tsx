@@ -73,11 +73,14 @@ function Workspace({ id, initial, entries, onOpen }: {
   const update: Update = useCallback((fn) => setProject((p) => fn(p)), [])
 
   const { weight, sensitivity } = project.settings
-  const { traceVersion, tracedWeight, glyphs } = project
-  const pending = useMemo(() => Object.values(glyphs).filter((g) =>
+  const { traceVersion, tracedWeight, glyphs, manualDonors } = project
+  const pending = useMemo(() => [
+    ...Object.entries(glyphs),
+    ...Object.entries(manualDonors ?? {}).flatMap(([key, piece]) => piece.edit ? [[`donor/${key}`, piece.edit] as const] : []),
+  ].filter(([,g]) =>
     g.needsTrace || (g.tracedTidy ?? 0) !== (g.tidy ?? 0) || traceVersion !== TRACE_VERSION || (g.tracedWeight ?? tracedWeight) !== weight + (g.weightOffset ?? 0) ||
     (g.tracedSensitivity ?? 0) !== (g.sensitivity ?? sensitivity)
-  ), [glyphs, traceVersion, tracedWeight, weight, sensitivity])
+  ), [glyphs, manualDonors, traceVersion, tracedWeight, weight, sensitivity])
 
   useEffect(() => {
     if (!pending.length) return
@@ -86,27 +89,31 @@ function Workspace({ id, initial, entries, onOpen }: {
       setTraceError('')
       try {
         const next = { ...glyphs }
+        const donors = { ...manualDonors }
         // Small batches let a newer slider movement interrupt a long project-wide trace.
         for (let i = 0; i < pending.length; i += 32) {
-          const items = pending.slice(i, i + 32).map((g) => ({
-            key: g.char, kind: g.kind, crop: g.crop, ink: g.ink, guide: g.guide,
+          const items = pending.slice(i, i + 32).map(([key, g]) => ({
+            key, kind: g.kind, crop: g.crop, ink: g.ink, guide: g.guide,
             weight: weight + (g.weightOffset ?? 0), sensitivity: g.sensitivity ?? sensitivity, tidy: g.tidy ?? 0, strokes: g.strokes,
           }))
           const res = await request({ t: 'retrace', items })
           if (cancelled || res.t !== 'retraced') return
           for (const { key, outlines } of res.items) {
-            const g = glyphs[key]
-            next[key] = { ...g, outlines, tracedWeight: weight + (g.weightOffset ?? 0), tracedTidy: g.tidy ?? 0, tracedSensitivity: g.sensitivity ?? sensitivity, needsTrace: false }
+            const donorKey = key.startsWith('donor/') ? key.slice(6) : null
+            const g = donorKey ? donors[donorKey].edit! : glyphs[key]
+            const updated = { ...g, outlines, tracedWeight: weight + (g.weightOffset ?? 0), tracedTidy: g.tidy ?? 0, tracedSensitivity: g.sensitivity ?? sensitivity, needsTrace: false }
+            if (donorKey) donors[donorKey] = { ...donors[donorKey], edit: updated }
+            else next[key] = updated
           }
         }
-        setProject((p) => p.glyphs === glyphs && p.settings.weight === weight && p.settings.sensitivity === sensitivity
-          ? { ...p, glyphs: next, tracedWeight: weight, traceVersion: TRACE_VERSION } : p)
+        setProject((p) => p.glyphs === glyphs && p.manualDonors === manualDonors && p.settings.weight === weight && p.settings.sensitivity === sensitivity
+          ? { ...p, glyphs: next, manualDonors: donors, tracedWeight: weight, traceVersion: TRACE_VERSION } : p)
       } catch {
         if (!cancelled) setTraceError('글씨를 다시 읽지 못했어요.')
       }
     }, 160)
     return () => { cancelled = true; clearTimeout(timer) }
-  }, [pending, glyphs, weight, sensitivity, retry])
+  }, [pending, glyphs, manualDonors, weight, sensitivity, retry])
 
   const scanned: SourceGlyph[] = useMemo(
     () => Object.values(project.glyphs).map((g) => ({ key: g.char, kind: g.kind, outlines: g.outlines })),
@@ -118,7 +125,7 @@ function Workspace({ id, initial, entries, onOpen }: {
   const pieces = useMemo(() => {
     const result = selectedPieces(donors, project.jamoDonors ?? {}, !!project.useWrittenJamo, project.preferSheetJamo ?? {})
     for (const [key, manual] of Object.entries(project.manualDonors ?? {})) {
-      result.set(key, { ...manual, key, score: 1 })
+      result.set(key, { ...manual, outlines: manual.edit?.outlines ?? manual.outlines, key, score: 1 })
     }
     return result
   }, [donors, project.jamoDonors, project.useWrittenJamo, project.preferSheetJamo, project.manualDonors])

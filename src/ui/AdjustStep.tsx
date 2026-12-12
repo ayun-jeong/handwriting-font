@@ -7,6 +7,7 @@ import { isJamoKey, isSyllable, jamoLabel } from '../core/compose.ts'
 import { DEFAULT_SETTINGS, NO_ADJUST, autoAlign, type Settings } from '../core/layout.ts'
 import type { GlyphRec, Project } from '../project.ts'
 import TidyControls from './TidyControls.tsx'
+import { donorGlyph } from './donorGlyph.ts'
 import GlyphEditor from './GlyphEditor.tsx'
 import GlyphTile from './GlyphTile.tsx'
 import type { Tool } from './ShapeCanvas.tsx'
@@ -90,6 +91,7 @@ const GROUPS: { title: string; note?: string; items: SliderDef[] }[] = [
 type Filter = 'all' | 'hangul' | 'jamo' | 'latin' | 'off'
 
 export default function AdjustStep({ pieces, project, update, family, building, counts, editorText, setEditorText, editing, setEditing, comparison, peers, examples, written, composable, text, setText, onAdd, onNext }: Props) {
+  const [sourceRevision, setSourceRevision] = useState(0)
   const [size, setSize] = useState(40)
   const [filter, setFilter] = useState<Filter>('all')
   const [selected, setSelected] = useState<Set<string> | null>(null)
@@ -106,10 +108,29 @@ export default function AdjustStep({ pieces, project, update, family, building, 
   // the same per-glyph line-up offsets the font build uses, so tiles show what the font will look like
   const auto = useMemo(() => autoAlign(Object.values(project.glyphs).filter((g) => !isJamoKey(g.char) && !project.adjust[g.char]?.off)), [project.glyphs, project.adjust])
 
-  // Persist brush strokes along with the pending trace, including if the user reloads.
-  const setStrokes = (char: string, strokes: Stroke[]) => {
-    update((p) => ({ ...p, glyphs: { ...p.glyphs, [char]: { ...p.glyphs[char], strokes, needsTrace: true } } }))
+  const activePiece = editing ? pieces.get(editing) : undefined
+  const savedEdit = editing ? project.manualDonors?.[editing]?.edit : undefined
+  const workingGlyph = useMemo(() => savedEdit ?? (activePiece ? donorGlyph(activePiece, project.settings) :
+    editing ? project.glyphs[editing] : undefined), [savedEdit, activePiece, editing, project.glyphs, project.settings])
+
+  function patchGlyphs(keys: Iterable<string>, patch: (g: GlyphRec) => Partial<GlyphRec>) {
+    update(p => {
+      const glyphs = { ...p.glyphs }
+      const manualDonors = { ...p.manualDonors }
+      for (const key of keys) {
+        const piece = pieces.get(key)
+        if (!piece) {
+          if (glyphs[key]) glyphs[key] = { ...glyphs[key], ...patch(glyphs[key]) }
+          continue
+        }
+        const manual = manualDonors[key] ?? { donor: piece.donor, outlines: piece.outlines }
+        const base = manual.edit ?? (editing === key ? workingGlyph : undefined) ?? donorGlyph(piece, p.settings)
+        manualDonors[key] = { ...manual, edit: { ...base, ...patch(base) } }
+      }
+      return { ...p, glyphs, manualDonors }
+    })
   }
+  const setStrokes = (char: string, strokes: Stroke[]) => patchGlyphs([char], () => ({ strokes, needsTrace: true }))
 
   const toggleGlyph = (char: string) => setSelected((current) => {
     const next = new Set(current)
@@ -118,27 +139,14 @@ export default function AdjustStep({ pieces, project, update, family, building, 
     return next
   })
 
-  const setTidy = (chars: Iterable<string>, level: number) => update((p) => {
-    const glyphs = { ...p.glyphs }
-    for (const char of chars) {
-      if (glyphs[char]) glyphs[char] = { ...glyphs[char], tidy: level }
-    }
-    return { ...p, glyphs }
-  })
-  const selectedLevels = new Set(Array.from(selected ?? [], (char) => project.glyphs[char]?.tidy ?? 0))
+  const setTidy = (chars: Iterable<string>, level: number) => patchGlyphs(chars, () => ({ tidy: level }))
+  const selectedLevels = new Set(Array.from(selected ?? [], (char) => (project.manualDonors?.[char]?.edit ?? project.glyphs[char])?.tidy ?? 0))
 
   const changeSensitivity = (delta: number) => {
     if (!selected?.size) return
-    update((p) => {
-      const glyphs = { ...p.glyphs }
-      for (const char of selected) {
-        const glyph = glyphs[char]
-        if (!glyph) continue
-        const value = delta === 0 ? undefined : Math.max(-3, Math.min(3, (glyph.sensitivity ?? p.settings.sensitivity) + delta))
-        glyphs[char] = { ...glyph, sensitivity: value }
-      }
-      return { ...p, glyphs }
-    })
+    patchGlyphs(selected, g => ({
+      sensitivity: delta === 0 ? undefined : Math.max(-3, Math.min(3, (g.sensitivity ?? project.settings.sensitivity) + delta)),
+    }))
   }
 
   const s = project.settings
@@ -256,7 +264,7 @@ export default function AdjustStep({ pieces, project, update, family, building, 
             <li key={g.char}>
               <button type="button" className={`tile${adj.off ? ' off' : ''}${jamo ? ' jamo' : ''}`} aria-pressed={selected ? selected.has(g.char) : undefined}
                 onClick={() => selected ? toggleGlyph(g.char) : setEditing(g.char)} aria-label={`${jamo ? jamoLabel(g.char) : g.char} ${selected ? '선택' : '고치기'}`}>
-                <GlyphTile glyph={g} settings={s} adjust={adj} auto={auto.get(g.char)} />
+                <GlyphTile glyph={g} outlines={pieces.get(g.char)?.outlines} settings={s} adjust={adj} auto={auto.get(g.char)} />
                 <span className="tile-char">{jamo ? jamoLabel(g.char) : g.char}</span>
                 {selected && <span className="tile-sensitivity">{signed(g.sensitivity ?? s.sensitivity)}</span>}
                 {selected?.has(g.char) && <span className="tile-check" aria-hidden="true">✓</span>}
@@ -272,28 +280,31 @@ export default function AdjustStep({ pieces, project, update, family, building, 
         <button type="button" className="primary" onClick={onNext}>폰트 받기 →</button>
       </div>
 
-      {editing && project.glyphs[editing] && (
+      {editing && workingGlyph && (
         <GlyphEditor
-          key={editing}
+          key={editing + '/' + sourceRevision}
           pieces={pieces}
-          onDonor={(key, manual) => update(p => {
-            const manualDonors = { ...p.manualDonors }
-            if (manual) manualDonors[key] = manual
-            else delete manualDonors[key]
-            return { ...p, manualDonors, jamoDonors: { ...p.jamoDonors, [key]: null } }
-          })}
+          onDonor={(key, manual) => {
+            if (key === editing) setSourceRevision(v => v + 1)
+            update(p => {
+              const manualDonors = { ...p.manualDonors }
+              if (manual) manualDonors[key] = { ...manual, edit: donorGlyph({ ...manual, key, score: 1 }, p.settings) }
+              else delete manualDonors[key]
+              return { ...p, manualDonors, jamoDonors: { ...p.jamoDonors, [key]: null } }
+            })
+          }}
           editorText={editorText} setEditorText={setEditorText} editorRuns={editorRuns}
           project={project}
           peers={peers.length ? peers : undefined} comparison={comparison}
           examples={examples.get(editing) ?? []}
-          glyph={project.glyphs[editing]}
+          glyph={workingGlyph}
           order={list.map((g) => g.char)}
           settings={s}
           adjust={project.adjust[editing] ?? NO_ADJUST}
           auto={auto.get(editing)}
-          weight={s.weight + (project.glyphs[editing].weightOffset ?? 0)}
+          weight={s.weight + (workingGlyph.weightOffset ?? 0)}
           onTidy={(level) => setTidy([editing], level)}
-          onSensitivity={(value) => update((p) => ({ ...p, glyphs: { ...p.glyphs, [editing]: { ...p.glyphs[editing], sensitivity: value } } }))}
+          onSensitivity={value => patchGlyphs([editing], () => ({ sensitivity: value }))}
           family={family}
           tool={tool}
           setTool={setTool}
