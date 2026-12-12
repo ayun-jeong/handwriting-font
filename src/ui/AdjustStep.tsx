@@ -28,7 +28,7 @@ type Props = {
   onNext: () => void
 }
 
-type SliderDef = { key: keyof Settings; label: string; min: number; max: number; step: number; fmt: (v: number) => string }
+type SliderDef = { key: Exclude<keyof Settings, 'composedFitScale'>; label: string; min: number; max: number; step: number; fmt: (v: number) => string }
 const signed = (v: number) => (v > 0 ? `+${v}` : String(v))
 const pct = (v: number) => `${Math.round(v * 100)}%`
 
@@ -43,8 +43,9 @@ const GROUPS: { title: string; note?: string; items: SliderDef[] }[] = [
   },
   {
     title: '줄 맞춤',
-    note: '직접 쓴 한글은 받침 유무에 따라, 영문은 짧은 글자·위로 긴 글자·아래로 내려가는 글자끼리 높이와 위치를 맞춰요.',
-    items: [{ key: 'align', label: '크기·위치 맞춤', min: 0, max: 1, step: 0.05, fmt: pct }],
+    note: '직접 쓴 한글은 받침 유무에 따라, 영문은 짧은 글자·위로 긴 글자·아래로 내려가는 글자끼리 높이와 위치를 맞춰요. 조합 글자는 직접 쓴 한글에 맞추고, 획 굵기는 최종 크기에서 맞춰요.',
+    items: [{ key: 'align', label: '크기·위치 맞춤', min: 0, max: 1, step: 0.05, fmt: pct },
+      { key: 'weightMatch', label: '획 굵기 맞춤', min: 0, max: 1, step: 0.05, fmt: pct }],
   },
   {
     title: '글씨 인식',
@@ -137,7 +138,7 @@ export default function AdjustStep({ project, update, family, building, counts, 
   }
 
   const s = project.settings
-  const setSetting = (key: keyof Settings, v: number) => update((p) => ({ ...p, settings: { ...p.settings, [key]: v } }))
+  const setSetting = (key: Exclude<keyof Settings, 'composedFitScale'>, v: number) => update((p) => ({ ...p, settings: { ...p.settings, [key]: v } }))
 
   const list = useMemo(() => {
     const order = (g: GlyphRec) => (isJamoKey(g.char) ? 1 : isSyllable(g.char) ? 0 : 2)

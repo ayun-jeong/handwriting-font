@@ -1,5 +1,6 @@
 // User adjustments (spacing, size, position) applied to traced glyphs. Preview and export share this code,
 // so what the user sees is exactly what ends up in the font file.
+import { matchStroke, strokeWidth } from './strokeWidth.ts'
 import type { Kind, Pt } from './geometry.ts'
 import { mapOutlines, type Outline } from './tracer.ts'
 
@@ -20,6 +21,8 @@ export type Settings = {
   /** Extra space between lines. */
   lineGap: number
   /** Assembled syllables relative to written ones (size matched automatically, adjustable). */
+  composedFitScale?: number
+  weightMatch: number
   composedScale: number
   composedShift: number
   /** How far each glyph is moved onto the common line (see autoAlign): 0 = as written, 1 = fully lined up. */
@@ -28,7 +31,7 @@ export type Settings = {
 
 export const DEFAULT_SETTINGS: Settings = {
   tracking: 0, space: 280, hangulScale: 1, latinScale: 1, hangulShift: 0, latinShift: 0, weight: 0, sensitivity: 0, lineGap: 200,
-  composedScale: 1, composedShift: 0, align: 1,
+  weightMatch: 1, composedScale: 1, composedShift: 0, align: 1,
 }
 
 export type GlyphAdjust = { dx: number; dy: number; scale: number; off: boolean }
@@ -52,7 +55,7 @@ export function bounds(outlines: Outline[]): [number, number, number, number] {
 /** Middle of the em box: Hangul and other full-width glyphs are centred on it. */
 export const MID = 380
 
-const median = (values: number[]) => {
+export const median = (values: number[]) => {
   const sorted = [...values].sort((a, b) => a - b)
   const mid = Math.floor(sorted.length / 2)
   return sorted.length ? (sorted[mid] + sorted[(sorted.length - 1) >> 1]) / 2 : undefined
@@ -68,7 +71,7 @@ function heightGroup(c: string) {
   return ''
 }
 
-export type AutoPlacement = { anchor: number; dy: number; scale: number }
+export type AutoPlacement = { anchor: number; dy: number; scale: number; targetWidth?: number }
 
 /** Group heights come from the whole project so every preview and export uses the same references. */
 export function autoAlign(glyphs: GlyphShape[]): Map<string, AutoPlacement> {
@@ -111,6 +114,13 @@ export function autoAlign(glyphs: GlyphShape[]): Map<string, AutoPlacement> {
     // Limit the correction on exceptionally tiny marks or oversized scans.
     out.set(g.char, { anchor, dy: line - anchor, scale: Math.max(0.65, Math.min(1.55, height / g.height)) })
   }
+  for (const script of ['hangul', 'latin']) {
+    const letters = glyphs.filter((g) => g.kind === script && (script === 'hangul' ? /^[가-힣]$/ : /^[a-zA-Z0-9]$/).test(g.char) && out.has(g.char))
+    const widths = letters.map((g) => strokeWidth(g.outlines)).filter((width) => width > 0)
+    if (widths.length < 3) continue
+    const targetWidth = median(widths)
+    for (const g of letters) out.get(g.char)!.targetWidth = targetWidth
+  }
   return out
 }
 
@@ -119,16 +129,25 @@ export const groupScaleAt = (auto: AutoPlacement | undefined, strength: number) 
 export function layoutGlyph(g: GlyphShape, s: Settings, adj: GlyphAdjust = NO_ADJUST, auto?: AutoPlacement): LaidGlyph {
   const hangul = g.kind === 'hangul'
   const scale = (hangul ? s.hangulScale : s.latinScale) * adj.scale
-  const [bx0, , bx1] = bounds(g.outlines)
+  const [bx0, bottom, bx1, top] = bounds(g.outlines)
   const ax = (bx0 + bx1) / 2
   const ay = hangul ? MID : 0
   const groupScale = groupScaleAt(auto, s.align)
   const anchor = auto?.anchor ?? 0
   const pre = s.align * (auto?.dy ?? 0)
   const lift = (hangul ? s.hangulShift : s.latinShift) + adj.dy
-  let outlines = mapOutlines(g.outlines, ([x, y]): Pt => [
+  // Express the final-size pen target in source coordinates before offsetting the curves.
+  const source = auto?.targetWidth && s.weightMatch ? matchStroke(g.outlines,
+    s.weightMatch * (auto.targetWidth / (groupScale * adj.scale) - strokeWidth(g.outlines)) / 2) : g.outlines
+  // Keep the baseline, top or centre anchored when an offset changes the ink bounds.
+  let anchorCorrection = 0
+  if (source !== g.outlines && top > bottom) {
+    const [, low, , high] = bounds(source)
+    anchorCorrection = anchor - (low + (anchor - bottom) / (top - bottom) * (high - low))
+  }
+  let outlines = mapOutlines(source, ([x, y]): Pt => [
     ax + (x - ax) * groupScale * scale,
-    ay + (anchor + (y - anchor) * groupScale + pre - ay) * scale + lift,
+    ay + (anchor + (y + anchorCorrection - anchor) * groupScale + pre - ay) * scale + lift,
   ])
   const [x0, y0, x1, y1] = bounds(outlines)
   const left = SIDE + s.tracking / 2

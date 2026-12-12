@@ -38,6 +38,7 @@ export function refit(p: Project): Project {
     }
     if (ratios.length >= 8) {
       settings.composedScale = Math.round(Math.min(1.6, Math.max(0.6, median(ratios))) * 100) / 100
+      settings.composedFitScale = settings.composedScale
       fitted.composed = true
     }
   }

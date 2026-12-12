@@ -5,9 +5,9 @@
 // 11,172-syllable font small (a few hundred KB instead of several MB).
 import { ALL_SYLLABLES, isJamoKey, isSyllable, resolveVariants, syllableParts, type Rect, type VariantId } from './compose.ts'
 import syllables from './data/syllables.json' with { type: 'json' }
-import { matchedRadius, matchStroke } from './strokeWidth.ts'
+import { matchStroke, strokeWidth } from './strokeWidth.ts'
 import type { Kind, Pt } from './geometry.ts'
-import { MID, NO_ADJUST, SIDE, autoAlign, bounds, groupScaleAt, layoutGlyph, type GlyphAdjust, type Settings } from './layout.ts'
+import { MID, NO_ADJUST, SIDE, autoAlign, bounds, median, layoutGlyph, type GlyphAdjust, type Settings } from './layout.ts'
 import { mapOutlines, type Outline } from './tracer.ts'
 
 export type SourceGlyph = { key: string; kind: Kind; outlines: Outline[] }
@@ -63,9 +63,19 @@ export function buildGlyphSet(sources: SourceGlyph[], s: Settings, adjust: Recor
   const glyphs: FontGlyph[] = []
   const written = new Set<string>()
   const auto = autoAlign(plain.map((g) => ({ char: g.key, kind: g.kind, outlines: g.outlines })))
+  const heights: number[][] = [[], []], centres: number[][] = [[], []]
+  const penWidths: number[] = []
   for (const g of plain) {
-    if (which.scope === 'compare' && g.key !== which.char) continue
+    if (which.scope === 'compare' && !isSyllable(g.key) && g.key !== which.char) continue
     const laid = layoutGlyph({ char: g.key, kind: g.kind, outlines: g.outlines }, s, adjust[g.key], auto.get(g.key))
+    if (isSyllable(g.key)) {
+      const group = Number((g.key.charCodeAt(0) - 0xac00) % 28 !== 0)
+      const [, bottom, , top] = laid.bounds
+      heights[group].push(top - bottom)
+      centres[group].push((top + bottom) / 2)
+      penWidths.push(strokeWidth(laid.outlines))
+    }
+    if (which.scope === 'compare' && g.key !== which.char) continue
     glyphs.push({ type: 'simple', name: glyphName(g.key), unicode: g.key.codePointAt(0), outlines: laid.outlines, advance: laid.advance, bounds: laid.bounds })
     written.add(g.key)
   }
@@ -73,42 +83,83 @@ export function buildGlyphSet(sources: SourceGlyph[], s: Settings, adjust: Recor
   const composed = new Set<string>()
   if (!pieces.size) return { glyphs, written, composed }
   const variants = resolveVariants(pieces)
-  const radius = matchedRadius(plain, variants, s.composedScale, (key) => (adjust[key]?.scale ?? 1) * groupScaleAt(auto.get(key), s.align))
+  const rawBounds = new Map([...variants].map(([id, outlines]) => [id, bounds(outlines)]))
+  const rawHeight = (parts: VariantId[]) => {
+    const boxes = parts.map((id) => rawBounds.get(id)!)
+    return Math.max(...boxes.map((b) => b[3])) - Math.min(...boxes.map((b) => b[1]))
+  }
+  // Older projects only stored the composed-size slider. Recover its original fit so
+  // relative manual changes to that slider still work after individual syllables are sized.
+  let fitted = s.composedFitScale
+  if (fitted === undefined) {
+    const ratios = []
+    for (const g of plain) {
+      if (!isSyllable(g.key)) continue
+      const parts = syllableParts(g.key, variants)
+      if (!parts) continue
+      const h = rawHeight(parts), b = bounds(g.outlines)
+      if (h > 0) ratios.push((b[3] - b[1]) / h)
+    }
+    fitted = ratios.length >= 8 ? Math.min(1.6, Math.max(0.6, median(ratios)!)) : 1
+  }
+  const targetHeight = heights.map((v) => median(v) ?? median(heights.flat()))
+  const targetCentre = centres.map((v) => median(v) ?? median(centres.flat()))
+  const pen = median(penWidths.filter((v) => v > 0)) ??
+    (median([...pieces.values()].map(strokeWidth).filter((v) => v > 0)) ?? 0) * s.hangulScale * s.composedScale
   const want: string[] = which.scope === 'compare' ? [which.char] : which.scope === 'only' ? [...new Set(which.chars)].filter(isSyllable) : which.scope === 'all' ? ALL_SYLLABLES : ksSyllables()
 
-  // Hangul is scaled about the middle of the em box, the same transform layoutGlyph uses for written syllables
-  const toFont = (o: Outline[]) => mapOutlines(o, (p) => composedToFont(p, s))
-  const used = new Map<VariantId, { outlines: Outline[]; bounds: Rect }>()
-  const variant = (id: VariantId) => {
-    let v = used.get(id)
+  // Nearby syllable sizes share component outlines, keeping full Hangul fonts compact.
+  const used = new Map<string, SimpleGlyph>()
+  const variant = (id: VariantId, factor: number) => {
+    const name = variantName(id) + (factor === 1 ? '' : `.${Math.round(factor * 100)}`)
+    let v = used.get(name)
     if (!v) {
-      const outlines = toFont(matchStroke(variants.get(id)!, radius))
-      v = { outlines, bounds: bounds(outlines) }
-      used.set(id, v)
+      const source = variants.get(id)!
+      const finalScale = s.composedScale * s.hangulScale * factor
+      const radius = pen > 0 ? (pen / finalScale - strokeWidth(source)) * s.weightMatch / 2 : 0
+      const outlines = mapOutlines(matchStroke(source, radius), ([x, y]) =>
+        composedToFont([500 + (x - 500) * factor, MID + (y - MID) * factor], s))
+      v = { type: 'simple', name, outlines, bounds: bounds(outlines), advance: 0 }
+      used.set(name, v)
     }
     return v
   }
-  // assembled syllables are centred like written ones (autoAlign), on the same line moved by their own height slider
-  const line = composedToFont([500, MID], s)[1]
   const composites: CompositeGlyph[] = []
   for (const ch of want) {
     if (which.scope !== 'compare' && written.has(ch)) continue
     const parts = syllableParts(ch, variants)
     if (!parts) continue
-    const bs = parts.map((p) => variant(p).bounds)
+    const group = Number((ch.charCodeAt(0) - 0xac00) % 28 !== 0)
+    const sourceHeight = rawHeight(parts)
+    const h = sourceHeight * fitted * s.hangulScale
+    const ratio = h && targetHeight[group] ? targetHeight[group] / h : 1
+    const desired = 1 + s.align * (Math.max(0.65, Math.min(1.55, ratio)) - 1)
+    const factor = Math.round(20 * desired) / 20
+    let components = parts.map((id) => variant(id, factor))
+    // Offsetting the pen can also shorten or extend the tips. Check the resulting ink height.
+    if (targetHeight[group] && s.align && s.weightMatch) {
+      const actual = Math.max(...components.map((p) => p.bounds[3])) - Math.min(...components.map((p) => p.bounds[1]))
+      const wanted = sourceHeight * s.composedScale * s.hangulScale * desired
+      if (actual > 0) {
+        const refined = Math.round(20 * Math.max(0.65, Math.min(1.55, factor * wanted / actual))) / 20
+        if (refined !== factor) components = parts.map((id) => variant(id, refined))
+      }
+    }
+    const bs = components.map((v) => v.bounds)
+    const line = (targetCentre[group] ?? (MID + s.hangulShift)) + s.composedShift * s.hangulScale
     const x0 = Math.min(...bs.map((b) => b[0])), y0 = Math.min(...bs.map((b) => b[1]))
     const x1 = Math.max(...bs.map((b) => b[2])), y1 = Math.max(...bs.map((b) => b[3]))
     const dx = Math.round(SIDE + s.tracking / 2 - x0)
     const dy = Math.round(s.align * (line - (y0 + y1) / 2))
     composites.push({
       type: 'composite', name: glyphName(ch), unicode: ch.charCodeAt(0),
-      components: parts.map((p) => ({ name: variantName(p), dx, dy })),
+      components: components.map((p) => ({ name: p.name, dx, dy })),
       advance: Math.max(50, Math.round(x1 - x0 + 2 * SIDE + s.tracking)),
       bounds: [x0 + dx, y0 + dy, x1 + dx, y1 + dy],
     })
     composed.add(ch)
   }
-  for (const [id, v] of used) glyphs.push({ type: 'simple', name: variantName(id), outlines: v.outlines, advance: 0, bounds: v.bounds })
+  for (const v of used.values()) glyphs.push(v)
   glyphs.push(...composites)
   return { glyphs, written, composed }
 }

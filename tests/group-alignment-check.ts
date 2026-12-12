@@ -12,7 +12,7 @@ const glyphs = [sample('a', 320, 20), sample('o', 400, 0), sample('v', 480, 72),
 const placement = autoAlign(glyphs)
 const span = (char: string, align = 1) => {
   const g = glyphs.find((g) => g.char === char)!
-  const [, low, , high] = layoutGlyph(g, { ...DEFAULT_SETTINGS, align }, NO_ADJUST, placement.get(char)).bounds
+  const [, low, , high] = layoutGlyph(g, { ...DEFAULT_SETTINGS, weightMatch: 0, align }, NO_ADJUST, placement.get(char)).bounds
   return [Math.round(low), Math.round(high)]
 }
 for (const char of 'aov') assert.deepEqual(span(char), [0,400])
@@ -22,6 +22,6 @@ assert.deepEqual(span('j'), [-160,580])
 for (const char of '가다') assert.deepEqual(span(char), [MID - 330, MID + 330])
 for (const char of '각닥') assert.deepEqual(span(char), [MID - 375, MID + 375])
 assert.deepEqual(span('v', 0), [72,552])
-const adjusted = layoutGlyph(glyphs[0], DEFAULT_SETTINGS, { ...NO_ADJUST, dy: 50, scale: 1.1 }, placement.get('a'))
+const adjusted = layoutGlyph(glyphs[0], { ...DEFAULT_SETTINGS, weightMatch: 0 }, { ...NO_ADJUST, dy: 50, scale: 1.1 }, placement.get('a'))
 assert.equal(Math.round(adjusted.bounds[3]), 490)
 console.log('PASS: lowercase, ascenders, descenders, dotted j, Hangul finals, manual adjustments')

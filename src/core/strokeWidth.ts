@@ -3,7 +3,6 @@
 import Clipper from 'clipper-lib'
 import type { Pt } from './geometry.ts'
 import type { Outline } from './tracer.ts'
-import { isSyllable, syllableParts } from './compose.ts'
 
 const precision = 8
 type Measurement = { paths: Clipper.Paths; area: number; perimeter: number }
@@ -40,28 +39,19 @@ export function strokeWidth(outlines: Outline[]): number {
   return perimeter ? 2 * area / perimeter : 0
 }
 
-/** Offset radius in unscaled jamo coordinates, robust to unusual letters and tiny samples. */
-export function matchedRadius(written: { key: string; outlines: Outline[] }[], variants: Map<string, Outline[]>, scale: number, writtenScale: (key: string) => number): number {
-  const differences: number[] = []
-  for (const g of written) {
-    if (!isSyllable(g.key)) continue
-    const parts = syllableParts(g.key, variants)
-    if (!parts) continue
-    let area = 0, perimeter = 0
-    for (const part of parts) {
-      const m = measure(variants.get(part)!)
-      area += m.area
-      perimeter += m.perimeter
-    }
-    if (perimeter) differences.push(strokeWidth(g.outlines) * writtenScale(g.key) / scale - 2 * area / perimeter)
-  }
-  if (differences.length < 3) return 0
-  differences.sort((a, b) => a - b)
-  return differences[Math.floor(differences.length / 2)] / 2
-}
+// Tile redraws and repeated previews often request exactly the same correction.
+const corrected = new WeakMap<Outline[], { radius: number; result: Outline[] }>()
 
 export function matchStroke(outlines: Outline[], radius: number): Outline[] {
   if (Math.abs(radius) < 0.6) return outlines
+  const cached = corrected.get(outlines)
+  if (cached?.radius === radius) return cached.result
+  const result = offsetStroke(outlines, radius)
+  corrected.set(outlines, { radius, result })
+  return result
+}
+
+function offsetStroke(outlines: Outline[], radius: number): Outline[] {
   const { paths } = measure(outlines)
   const limit = 0.22 * strokeWidth(outlines)
   const holes = outlines.filter((o) => o.hole).length
