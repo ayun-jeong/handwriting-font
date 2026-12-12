@@ -73,15 +73,17 @@ export function finalBands(outlines: Outline[]): [number, number] | null {
   return [final[3] / N, body[1] / N]
 }
 
-/** Measure the three roles in a written vertical-vowel syllable with a final.
+/** Measure distinct roles in the written syllable’s layout.
  * Measure holes together with their outer contours. Skip roles joined across a cut.
  */
-export function verticalRoleWidths(outlines: Outline[]): (number | null)[] {
+export function writtenRoleWidths(outlines: Outline[], cls: number, hasFinal: boolean): (number | null)[] {
   const ink = inkMap(outlines)
-  const bands = split(ink, [0, 0, N, N], 1, N * .4)
-  if (!bands) return [null, null, null]
-  const body = split(ink, bands[1], 0, N * .5)
-  const regions = [body?.[0], body?.[1], bands[0]]
+  const full: Rect = [0, 0, N, N]
+  const bands = hasFinal ? split(ink, full, 1, N * .4) : null
+  const upper = hasFinal ? bands?.[1] : full
+  const axis = cls === 0 ? 0 : 1
+  const body = upper && cls < 2 ? split(ink, upper, axis, (upper[axis] + upper[axis + 2]) / 2) : null
+  const regions = [body?.[cls], body?.[1 - cls], bands?.[0]]
   const contours = outlines.map((outline) => ({ outline, b: bounds([outline]) }))
   return regions.map((region) => {
     if (!region) return null
@@ -94,7 +96,11 @@ export function verticalRoleWidths(outlines: Outline[]): (number | null)[] {
       const l = grid(0), low = grid(1), r = grid(2), top = grid(3)
       // Ignore a one-cell overlap from rasterisation or off-curve control points.
       if (r <= region[0] + 1 || top <= region[1] + 1 || l >= region[2] - 1 || low >= region[3] - 1) continue
-      if (l < region[0] - 1 || low < region[1] - 1 || r > region[2] + 1 || top > region[3] + 1) return null
+      const overlap = Math.max(0, Math.min(r, region[2]) - Math.max(l, region[0])) *
+        Math.max(0, Math.min(top, region[3]) - Math.max(low, region[1]))
+      const fraction = overlap / Math.max(.001, (r - l) * (top - low))
+      if (fraction < .35) continue
+      if (fraction < .65) return null
       selected.push(outline)
     }
     const width = strokeWidth(selected)

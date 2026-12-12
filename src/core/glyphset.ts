@@ -5,7 +5,7 @@
 // 11,172-syllable font small (a few hundred KB instead of several MB).
 import { ALL_SYLLABLES, decompose, isJamoKey, isSyllable, resolveVariants, syllableParts, type Rect, type VariantId } from './compose.ts'
 import syllables from './data/syllables.json' with { type: 'json' }
-import { finalBands, fitHandwrittenParts, verticalRoleWidths } from './handwrittenParts.ts'
+import { finalBands, fitHandwrittenParts, writtenRoleWidths } from './handwrittenParts.ts'
 import { matchStroke, strokeWidth } from './strokeWidth.ts'
 import type { Kind, Pt } from './geometry.ts'
 import { MID, NO_ADJUST, SIDE, autoAlign, bounds, median, hangulSize, syllableSizeAxis, layoutGlyph, type GlyphAdjust, type Settings } from './layout.ts'
@@ -56,17 +56,23 @@ function matchPlacedStroke(placed: Outline[], target: number, strength: number):
   const box = bounds(placed)
   let result = placed, error = Math.abs(wanted - current), radius = (wanted - current) / 2
   for (let attempt = 0; attempt < 4 && error > .6; attempt++) {
-    const shifted = matchStroke(placed, radius)
-    if (shifted === placed) break
+    const shifted = matchStroke(result, radius)
+    if (shifted === result) break
     const b = bounds(shifted)
     if (b[2] <= b[0] || b[3] <= b[1]) break
-    const sx = (box[2] - box[0]) / (b[2] - b[0]), sy = (box[3] - box[1]) / (b[3] - b[1])
-    const fitted = mapOutlines(shifted, ([x, y]) => [box[0] + (x - b[0]) * sx, box[1] + (y - b[1]) * sy])
+    // A single bar needs room to grow across its short axis.
+    const scale = (i: number) => box[i + 2] - box[i] < 3 * current ? 1 :
+      (box[i + 2] - box[i]) / (b[i + 2] - b[i])
+    const sx = scale(0), sy = scale(1)
+    const fitted = mapOutlines(shifted, ([x, y]) => [
+      (box[0] + box[2]) / 2 + (x - (b[0] + b[2]) / 2) * sx,
+      (box[1] + box[3]) / 2 + (y - (b[1] + b[3]) / 2) * sy,
+    ])
     const residual = wanted - strokeWidth(fitted)
     if (Math.abs(residual) >= error) break
     error = Math.abs(residual)
     result = fitted
-    radius += residual / 2
+    radius = residual / 2
   }
   return result
 }
@@ -96,13 +102,29 @@ export function buildGlyphSet(sources: SourceGlyph[], s: Settings, adjust: Recor
     const { v, t, type } = decompose(ch)
     return [`v${v}:t${t}`, `type${type}`]
   }
-  let brightWidths: (number | null)[] | undefined
+  const roleWidths = new Map<string, (number | null)[]>()
+  const roleSamples = new Map<string, number[]>()
+  const roleKeys = (ch: string) => {
+    const { l, v, t, type } = decompose(ch)
+    return [l, v, t].map((id, role) => [type, role, id].join('.'))
+  }
   const penWidths: number[] = []
   for (const g of plain) {
     if (which.scope === 'compare' && !isSyllable(g.key) && g.key !== which.char) continue
     const laid = layoutGlyph({ char: g.key, kind: g.kind, outlines: g.outlines }, s, adjust[g.key], auto.get(g.key))
-    if (g.key === '밝' && s.weightMatch) brightWidths = verticalRoleWidths(laid.outlines)
     if (isSyllable(g.key)) {
+      if (s.weightMatch && pieces.size) {
+        const { cls, t } = decompose(g.key)
+        const measured = writtenRoleWidths(laid.outlines, cls, !!t)
+        roleWidths.set(g.key, measured)
+        roleKeys(g.key).forEach((key, i) => {
+          const width = measured[i]
+          if (!width) return
+          const samples = roleSamples.get(key) ?? []
+          samples.push(width)
+          roleSamples.set(key, samples)
+        })
+      }
       const group = syllableSizeAxis(g.key)
       const [left, bottom, right, top] = laid.bounds
       if (right > left) widths[group].push(right - left)
@@ -208,6 +230,9 @@ export function buildGlyphSet(sources: SourceGlyph[], s: Settings, adjust: Recor
     // The same F2Dot14 factor is used by the TrueType, CFF and on-screen paths.
     return Math.round((1 + s.align * (ratio - 1)) * 16384) / 16384
   }
+  const typicalWidths = new Map([...roleSamples].map(([key, values]) => [key, median(values)!]))
+  const stretchedWidths = new Map<string, number>()
+  const correctedParts = new Map<string, SimpleGlyph>()
   const composites: CompositeGlyph[] = []
   for (const ch of want) {
     if (which.scope !== 'compare' && written.has(ch)) continue
@@ -258,31 +283,61 @@ export function buildGlyphSet(sources: SourceGlyph[], s: Settings, adjust: Recor
         transform.dy = Math.round(dy + (sy - transform.sy) * (final ? y0 : y1))
       }
     }
-    // The requested ㄺ pair uses the actual printed 밝 as its pen reference.
-    // Its three roles can have different pen widths after the final size transforms.
-    if (brightWidths && (ch === '맑' || ch === '랅')) {
+    if (s.weightMatch && pen > 0) {
+      const direct = roleWidths.get(ch) ?? (ch === '맑' || ch === '랅' ? roleWidths.get('밝') : undefined)
+      const keys = roleKeys(ch)
       for (const [i, transform] of transforms.entries()) {
-        const target = brightWidths[i]
-        if (!target) continue
-        const placed = mapOutlines(components[i].outlines, ([x, y]) => [
-          x * transform.sx + transform.dx, y * transform.sy + transform.dy,
-        ])
-        const corrected = matchPlacedStroke(placed, target, s.weightMatch)
-        if (corrected === placed) continue
-        const name = glyphName(ch) + '.part' + i
-        used.set(name, { type: 'simple', name, outlines: corrected, bounds: bounds(corrected), advance: 0 })
-        transforms[i] = { name, dx: 0, dy: 0, sx: 1, sy: 1 }
+        const part = components[i]
+        const target = direct?.[i] ?? typicalWidths.get(keys[i]) ?? pen
+        const aspect = Math.max(.05, Math.round(20 * transform.sx / transform.sy) / 20)
+        const aspectKey = part.name + '/' + aspect
+        let stretched = stretchedWidths.get(aspectKey)
+        if (stretched === undefined) {
+          stretched = aspect === 1 ? strokeWidth(part.outlines) :
+            strokeWidth(mapOutlines(part.outlines, ([x, y]) => [x * aspect, y]))
+          stretchedWidths.set(aspectKey, stretched)
+        }
+        if (stretched <= 0) continue
+        const native = strokeWidth(part.outlines)
+        const wanted = native * target / (stretched * transform.sy)
+        const rounded = 2 * Math.round((native + s.weightMatch * (wanted - native)) / 2)
+        const name = part.name + '.w' + rounded
+        let corrected = correctedParts.get(name)
+        if (!corrected) {
+          const outlines = matchPlacedStroke(part.outlines, rounded, 1)
+          corrected = outlines === part.outlines ? part :
+            { type: 'simple', name, outlines, bounds: bounds(outlines), advance: 0 }
+          correctedParts.set(name, corrected)
+          used.set(corrected.name, corrected)
+        }
+        // Anchor an outer tip when a narrow bar changes thickness.
+        for (const axis of [0, 1] as const) {
+          const low = part.bounds[axis] === (axis === 0 ? x0 : y0)
+          const high = part.bounds[axis + 2] === (axis === 0 ? x1 : y1)
+          if (low === high) continue
+          const edge = low ? axis : axis + 2
+          const delta = part.bounds[edge] - corrected.bounds[edge]
+          if (axis === 0) transform.dx += Math.round(delta * transform.sx)
+          else transform.dy += Math.round(delta * transform.sy)
+        }
+        transform.name = corrected.name
       }
     }
+    const edges = transforms.map((c) => {
+      const b = used.get(c.name)!.bounds
+      return [b[0] * c.sx + c.dx, b[1] * c.sy + c.dy, b[2] * c.sx + c.dx, b[3] * c.sy + c.dy]
+    })
     composites.push({
       type: 'composite', name: glyphName(ch), unicode: ch.charCodeAt(0),
       components: transforms,
       advance: Math.max(50, Math.round((x1 - x0) * sx + 2 * SIDE + s.tracking)),
-      bounds: [x0 * sx + dx, y0 * sy + dy, x1 * sx + dx, y1 * sy + dy],
+      bounds: [Math.min(...edges.map(b => b[0])), Math.min(...edges.map(b => b[1])),
+        Math.max(...edges.map(b => b[2])), Math.max(...edges.map(b => b[3]))],
     })
     composed.add(ch)
   }
-  for (const v of used.values()) glyphs.push(v)
+  const referenced = new Set(composites.flatMap(g => g.components.map(c => c.name)))
+  for (const v of used.values()) if (referenced.has(v.name)) glyphs.push(v)
   glyphs.push(...composites)
   return { glyphs, written, composed }
 }

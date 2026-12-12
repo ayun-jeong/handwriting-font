@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { strokeWidth } from '../src/core/strokeWidth.ts'
-import { fitHandwrittenParts, verticalRoleWidths } from '../src/core/handwrittenParts.ts'
+import { fitHandwrittenParts, writtenRoleWidths } from '../src/core/handwrittenParts.ts'
 import { bounds } from '../src/core/layout.ts'
 import type { Pt } from '../src/core/geometry.ts'
 import type { Outline } from '../src/core/tracer.ts'
@@ -31,5 +31,7 @@ const roles = [
   [rectangle(65, 55, 72, 100)],
   [rectangle(5, 0, 24, 33), rectangle(45, 0, 67, 33)],
 ]
-const roleWidths = verticalRoleWidths(roles.flat())
+const roleWidths = writtenRoleWidths(roles.flat(), 0, true)
 roles.forEach((group, i) => assert.equal(roleWidths[i], strokeWidth(group)))
+const horizontal = written[0].outlines
+assert.deepEqual(writtenRoleWidths(horizontal, 1, true), horizontal.map(o => strokeWidth([o])))
