@@ -61,8 +61,11 @@ export const median = (values: number[]) => {
   return sorted.length ? (sorted[mid] + sorted[(sorted.length - 1) >> 1]) / 2 : undefined
 }
 
-function heightGroup(c: string) {
-  if (c.length === 1 && c >= '가' && c <= '힣') return (c.charCodeAt(0) - 0xac00) % 28 ? 'closed' : 'open'
+/** Measure open syllables across the ink, and syllables with a final from top to bottom. */
+export const syllableSizeAxis = (ch: string): 0 | 1 => (ch.charCodeAt(0) - 0xac00) % 28 === 0 ? 0 : 1
+
+function sizeGroup(c: string) {
+  if (c.length === 1 && c >= '가' && c <= '힣') return syllableSizeAxis(c) ? 'closed' : 'open'
   if (/^[acemnorsuvwxz]$/.test(c)) return 'short'
   if (/^[bdfhklt]$/.test(c)) return 'tall'
   if (/^[gpqy]$/.test(c)) return 'tail'
@@ -73,46 +76,50 @@ function heightGroup(c: string) {
 
 export type AutoPlacement = { anchor: number; dy: number; scale: number; targetWidth?: number }
 
-/** Group heights come from the whole project so every preview and export uses the same references. */
+/** Group sizes come from the whole project so every preview and export uses the same references. */
 export function autoAlign(glyphs: GlyphShape[]): Map<string, AutoPlacement> {
   const measured = glyphs.filter((g) => g.outlines.length).map((g) => {
-    const [, bottom, , top] = bounds(g.outlines)
-    return { char: g.char, kind: g.kind, group: heightGroup(g.char), bottom, top, height: top - bottom }
+    const [left, bottom, right, top] = bounds(g.outlines)
+    return { char: g.char, kind: g.kind, group: sizeGroup(g.char), bottom, top, width: right - left, height: top - bottom }
   }).filter((g) => g.height > 0)
   const groups = new Map<string, number[]>()
   for (const g of measured) {
     if (!g.group) continue
-    const heights = groups.get(g.group) ?? []
-    heights.push(g.height)
-    groups.set(g.group, heights)
+    const sizes = groups.get(g.group) ?? []
+    if (g.group === 'open' && !g.width) continue
+    sizes.push(g.group === 'open' ? g.width : g.height)
+    groups.set(g.group, sizes)
   }
-  const target = new Map([...groups].map(([group, heights]) => [group, median(heights)!]))
+  const target = new Map([...groups].map(([group, sizes]) => [group, median(sizes)!]))
+  const closedWidth = median(measured.filter((g) => g.group === 'closed' && g.width > 0).map((g) => g.width))
+  if (closedWidth && target.has('open')) target.set('open', Math.min(target.get('open')!, closedWidth))
   const xHeight = target.get('short') ?? (target.get('tail') ?? target.get('tall') ?? target.get('caps') ?? 560) * 0.72
   const tall = target.get('tall') ?? target.get('caps') ?? xHeight * 1.4
   const dotted = measured.find((g) => g.char === 'i')?.height ?? tall
   const depth = Math.max(xHeight * 0.15, Math.min(xHeight * 0.75, (target.get('tail') ?? xHeight * 1.4) - xHeight))
   const out = new Map<string, AutoPlacement>()
   for (const g of measured) {
-    let height = target.get(g.group) ?? g.height
+    const extent = g.group === 'open' ? g.width : g.height
+    let desired = target.get(g.group) ?? extent
     let anchor = g.bottom, line = 0
     if (g.kind === 'hangul') {
       anchor = (g.top + g.bottom) / 2
       line = MID
-      if (!g.group) height = g.height
+      if (!g.group) desired = extent
     } else if (g.group === 'tail' || g.char === 'j') {
       anchor = g.top
       line = g.char === 'j' ? dotted : xHeight
-      height = line + depth
+      desired = line + depth
     } else if (g.char === 'Q') {
       anchor = g.top
       line = target.get('caps') ?? tall
-      height = g.height
+      desired = extent
     } else if (!g.group) {
-      height = g.height
+      desired = extent
       if (!/^[i.:!?%&#₩€¥£…]$/.test(g.char)) continue
     }
     // Limit the correction on exceptionally tiny marks or oversized scans.
-    out.set(g.char, { anchor, dy: line - anchor, scale: Math.max(0.65, Math.min(1.55, height / g.height)) })
+    out.set(g.char, { anchor, dy: line - anchor, scale: Math.max(0.65, Math.min(1.55, extent > 0 ? desired / extent : 1)) })
   }
   for (const script of ['hangul', 'latin']) {
     const letters = glyphs.filter((g) => g.kind === script && (script === 'hangul' ? /^[가-힣]$/ : /^[a-zA-Z0-9]$/).test(g.char) && out.has(g.char))

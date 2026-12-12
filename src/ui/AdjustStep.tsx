@@ -43,7 +43,7 @@ const GROUPS: { title: string; note?: string; items: SliderDef[] }[] = [
   },
   {
     title: '줄 맞춤',
-    note: '직접 쓴 한글은 받침 유무에 따라, 영문은 짧은 글자·위로 긴 글자·아래로 내려가는 글자끼리 높이와 위치를 맞춰요. 조합 글자는 직접 쓴 한글에 맞추고, 획 굵기는 최종 크기에서 맞춰요.',
+    note: '받침 없는 한글은 가로 폭, 받침 있는 한글은 세로 높이를 기준으로 크기를 맞춰요. 영문은 짧은 글자·위로 긴 글자·아래로 내려가는 글자끼리 높이와 위치를 맞춰요. 조합 글자는 직접 쓴 한글에 맞추고, 획 굵기는 최종 크기에서 맞춰요.',
     items: [{ key: 'align', label: '크기·위치 맞춤', min: 0, max: 1, step: 0.05, fmt: pct },
       { key: 'weightMatch', label: '획 굵기 맞춤', min: 0, max: 1, step: 0.05, fmt: pct }],
   },

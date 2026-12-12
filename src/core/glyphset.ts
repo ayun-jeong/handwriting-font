@@ -7,7 +7,7 @@ import { ALL_SYLLABLES, isJamoKey, isSyllable, resolveVariants, syllableParts, t
 import syllables from './data/syllables.json' with { type: 'json' }
 import { matchStroke, strokeWidth } from './strokeWidth.ts'
 import type { Kind, Pt } from './geometry.ts'
-import { MID, NO_ADJUST, SIDE, autoAlign, bounds, median, layoutGlyph, type GlyphAdjust, type Settings } from './layout.ts'
+import { MID, NO_ADJUST, SIDE, autoAlign, bounds, median, syllableSizeAxis, layoutGlyph, type GlyphAdjust, type Settings } from './layout.ts'
 import { mapOutlines, type Outline } from './tracer.ts'
 
 export type SourceGlyph = { key: string; kind: Kind; outlines: Outline[] }
@@ -63,14 +63,15 @@ export function buildGlyphSet(sources: SourceGlyph[], s: Settings, adjust: Recor
   const glyphs: FontGlyph[] = []
   const written = new Set<string>()
   const auto = autoAlign(plain.map((g) => ({ char: g.key, kind: g.kind, outlines: g.outlines })))
-  const heights: number[][] = [[], []], centres: number[][] = [[], []]
+  const widths: number[][] = [[], []], heights: number[][] = [[], []], centres: number[][] = [[], []]
   const penWidths: number[] = []
   for (const g of plain) {
     if (which.scope === 'compare' && !isSyllable(g.key) && g.key !== which.char) continue
     const laid = layoutGlyph({ char: g.key, kind: g.kind, outlines: g.outlines }, s, adjust[g.key], auto.get(g.key))
     if (isSyllable(g.key)) {
-      const group = Number((g.key.charCodeAt(0) - 0xac00) % 28 !== 0)
-      const [, bottom, , top] = laid.bounds
+      const group = syllableSizeAxis(g.key)
+      const [left, bottom, right, top] = laid.bounds
+      if (right > left) widths[group].push(right - left)
       heights[group].push(top - bottom)
       centres[group].push((top + bottom) / 2)
       penWidths.push(strokeWidth(laid.outlines))
@@ -84,9 +85,9 @@ export function buildGlyphSet(sources: SourceGlyph[], s: Settings, adjust: Recor
   if (!pieces.size) return { glyphs, written, composed }
   const variants = resolveVariants(pieces)
   const rawBounds = new Map([...variants].map(([id, outlines]) => [id, bounds(outlines)]))
-  const rawHeight = (parts: VariantId[]) => {
+  const rawExtent = (parts: VariantId[], axis: 0 | 1) => {
     const boxes = parts.map((id) => rawBounds.get(id)!)
-    return Math.max(...boxes.map((b) => b[3])) - Math.min(...boxes.map((b) => b[1]))
+    return Math.max(...boxes.map((b) => b[axis + 2])) - Math.min(...boxes.map((b) => b[axis]))
   }
   // Older projects only stored the composed-size slider. Recover its original fit so
   // relative manual changes to that slider still work after individual syllables are sized.
@@ -97,12 +98,25 @@ export function buildGlyphSet(sources: SourceGlyph[], s: Settings, adjust: Recor
       if (!isSyllable(g.key)) continue
       const parts = syllableParts(g.key, variants)
       if (!parts) continue
-      const h = rawHeight(parts), b = bounds(g.outlines)
+      const h = rawExtent(parts, 1), b = bounds(g.outlines)
       if (h > 0) ratios.push((b[3] - b[1]) / h)
     }
     fitted = ratios.length >= 8 ? Math.min(1.6, Math.max(0.6, median(ratios)!)) : 1
   }
-  const targetHeight = heights.map((v) => median(v) ?? median(heights.flat()))
+  const targetSize = [median(widths[0]) ?? median(widths[1]), median(heights[1])]
+  // With only jamo or a partial sheet, use available syllables of the same form.
+  // The reference must stay the same in a one-word preview and in a full export.
+  for (const axis of [0, 1] as const) {
+    if (targetSize[axis] !== undefined) continue
+    const spans: number[] = []
+    for (const ch of exampleOrder) {
+      if (syllableSizeAxis(ch) !== axis) continue
+      const parts = syllableParts(ch, variants)
+      if (parts) spans.push(rawExtent(parts, axis) * fitted * s.hangulScale)
+      if (spans.length === 128) break
+    }
+    targetSize[axis] = median(spans)
+  }
   const targetCentre = centres.map((v) => median(v) ?? median(centres.flat()))
   const pen = median(penWidths.filter((v) => v > 0)) ??
     (median([...pieces.values()].map(strokeWidth).filter((v) => v > 0)) ?? 0) * s.hangulScale * s.composedScale
@@ -129,17 +143,17 @@ export function buildGlyphSet(sources: SourceGlyph[], s: Settings, adjust: Recor
     if (which.scope !== 'compare' && written.has(ch)) continue
     const parts = syllableParts(ch, variants)
     if (!parts) continue
-    const group = Number((ch.charCodeAt(0) - 0xac00) % 28 !== 0)
-    const sourceHeight = rawHeight(parts)
-    const h = sourceHeight * fitted * s.hangulScale
-    const ratio = h && targetHeight[group] ? targetHeight[group] / h : 1
+    const group = syllableSizeAxis(ch)
+    const sourceSize = rawExtent(parts, group)
+    const h = sourceSize * fitted * s.hangulScale
+    const ratio = h && targetSize[group] ? targetSize[group] / h : 1
     const desired = 1 + s.align * (Math.max(0.65, Math.min(1.55, ratio)) - 1)
     const factor = Math.round(20 * desired) / 20
     let components = parts.map((id) => variant(id, factor))
-    // Offsetting the pen can also shorten or extend the tips. Check the resulting ink height.
-    if (targetHeight[group] && s.align && s.weightMatch) {
-      const actual = Math.max(...components.map((p) => p.bounds[3])) - Math.min(...components.map((p) => p.bounds[1]))
-      const wanted = sourceHeight * s.composedScale * s.hangulScale * desired
+    // Offsetting the pen can also shorten or extend the tips. Check the resulting ink extent.
+    if (targetSize[group] && s.align && s.weightMatch) {
+      const actual = Math.max(...components.map((p) => p.bounds[group + 2])) - Math.min(...components.map((p) => p.bounds[group]))
+      const wanted = sourceSize * s.composedScale * s.hangulScale * desired
       if (actual > 0) {
         const refined = Math.round(20 * Math.max(0.65, Math.min(1.55, factor * wanted / actual))) / 20
         if (refined !== factor) components = parts.map((id) => variant(id, refined))
@@ -198,15 +212,15 @@ export function availableChars(sources: SourceGlyph[], adjust: Record<string, Gl
 }
 
 /** Raw (unadjusted) assembled outlines for the given syllables, where the jamo allow it. */
-export function assembledOutlines(sources: SourceGlyph[], chars: string[]): Outline[][] {
+export function assembledOutlines(sources: SourceGlyph[], chars: string[]): Map<string, Outline[]> {
   const pieces = new Map<string, Outline[]>()
   for (const g of sources) if (isJamoKey(g.key) && g.outlines.length) pieces.set(g.key, g.outlines)
-  if (!pieces.size) return []
+  const out = new Map<string, Outline[]>()
+  if (!pieces.size) return out
   const variants = resolveVariants(pieces)
-  const out: Outline[][] = []
   for (const ch of chars) {
     const parts = syllableParts(ch, variants)
-    if (parts) out.push(parts.flatMap((p) => variants.get(p)!))
+    if (parts) out.set(ch, parts.flatMap((p) => variants.get(p)!))
   }
   return out
 }

@@ -23,7 +23,7 @@ assert.equal(matchStroke(ring, 9).filter((o) => o.hole).length, 1)
 console.log('PASS: narrower and wider jamo, preserved counter')
 
 const sources: SourceGlyph[] = [
-  ...['가', '나', '다'].map((key, i) => ({ key, kind: 'hangul' as const, outlines: [rectangle(100, 50, 20 + i * 8, 500 + i * 60)] })),
+  ...['가', '나', '다'].map((key, i) => ({ key, kind: 'hangul' as const, outlines: [100, 300].map((x) => rectangle(x, 50, 20 + i * 8, 500 + i * 60)) })),
   ...['j:L:0:1', 'j:V:0:0'].map((key, i) => ({ key, kind: 'hangul' as const, outlines: [rectangle(100 + i * 200, 80, 50, 440)] })),
 ]
 function compare(weightMatch: number) {
@@ -39,7 +39,7 @@ function compare(weightMatch: number) {
   })
   const a = direct.bounds, b = assembled.bounds
   assert(Math.abs((a[1] + a[3]) - (b[1] + b[3])) <= 2)
-  assert(Math.abs((a[3] - a[1]) - (b[3] - b[1])) < 35)
+  assert(Math.abs((a[2] - a[0]) - (b[2] - b[0])) < 35)
   return Math.abs(strokeWidth(direct.outlines) - strokeWidth(pieces))
 }
 assert(compare(1) < compare(0))
