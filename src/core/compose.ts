@@ -75,6 +75,14 @@ const regionL = (type: number) => REGIONS.L[String(type)]
 const regionV = (cls: number, fin: number) => REGIONS.V[String(cls + 1 + fin * 3)]
 const regionT = (cls: number) => REGIONS.T[String(cls + 4)]
 
+export function fitDonorSlot(outlines: Outline[], source: string, target: string) {
+  if (source === target) return outlines
+  const [, role, index, from] = source.split(':')
+  const to = Number(target.split(':')[3])
+  const region = (slot: number) => role === 'L' ? regionL(slot) : regionV(vclass(Number(index)), slot)
+  return mapRect(outlines, region(Number(from)), region(to))
+}
+
 export function normalizeFinal(outlines: Outline[], cls: number) {
   return cls === 0 ? outlines : mapRect(outlines, regionT(cls), regionT(0))
 }

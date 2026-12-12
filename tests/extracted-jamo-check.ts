@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { extractedJamo } from '../src/core/extractJamo.ts'
+import { donorIndex, donorOptions, selectedPieces } from '../src/core/extractJamo.ts'
 import { availableChars, buildGlyphSet, type SourceGlyph } from '../src/core/glyphset.ts'
 import { DEFAULT_SETTINGS } from '../src/core/layout.ts'
 import type { Pt } from '../src/core/geometry.ts'
@@ -13,14 +13,24 @@ const donor: SourceGlyph = { key: '안', kind: 'hangul', outlines: [
   rectangle(100,430,220,230), rectangle(140,465,150,150,true),
   rectangle(480,340,40,420), rectangle(160,100,400,110),
 ] }
-const parts = extractedJamo([donor], {})
+const index = donorIndex([donor], {})
+const parts = selectedPieces(index, {}, true, {})
 assert.equal(parts.size, 3)
 assert.equal(parts.get('j:L:11:4')?.outlines.filter(o=>o.hole).length, 1)
-assert.equal(extractedJamo([donor], {안:{off:true}}).size, 0)
-assert.equal(extractedJamo([{...donor,outlines:[rectangle(0,0,600,700)]}], {}).size, 0)
+assert.equal(donorIndex([donor], {안:{off:true}}).size, 0)
+assert.equal(donorIndex([{...donor,outlines:[rectangle(0,0,600,700)]}], {}).size, 0)
 const sources = [donor,...Array.from(parts.values(), p => ({ ...p, kind:'hangul' as const }))]
 assert(availableChars(sources, {}).composable.has('아'))
 const build = (src: SourceGlyph[]) => buildGlyphSet(src, DEFAULT_SETTINGS, {}, {scope:'only',chars:'안아'})
 assert.deepEqual(build(sources).glyphs.find(g=>g.unicode==='안'.charCodeAt(0)), build([donor]).glyphs[0])
 assert(build(sources).composed.has('아'))
 console.log('PASS: extracted initial, vowel and final, kept counter and written donor, composed without a jamo sheet')
+
+const second = { ...donor, key: '앙' }
+const multiple = donorIndex([donor, second], {})
+const initial = 'j:L:11:4'
+assert.deepEqual(donorOptions(multiple, initial).map(p => p.donor).sort(), ['안', '앙'])
+assert.equal(selectedPieces(multiple, { [initial]: '앙' }, false, {}).size, 1)
+assert.equal(selectedPieces(multiple, { [initial]: '앙' }, false, {}).get(initial)?.donor, '앙')
+assert.equal(selectedPieces(multiple, { [initial]: null }, true, {}).has(initial), false)
+assert.equal(selectedPieces(multiple, { 'j:L:11:1': '안' }, false, {}).get('j:L:11:1')?.key, 'j:L:11:1')

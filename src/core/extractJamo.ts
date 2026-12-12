@@ -1,11 +1,11 @@
 // Keep whole contours (including counters) from the same handwritten syllable.
 // A clean gap is required so a connected stroke is never cut to invent a component.
-import { decompose, isSyllable, normalizeFinal, type Rect } from './compose.ts'
+import { decompose, isSyllable, normalizeFinal, fitDonorSlot, type Rect } from './compose.ts'
 import { bounds } from './layout.ts'
 import { mapOutlines, type Outline } from './tracer.ts'
 import type { SourceGlyph } from './glyphset.ts'
 
-type Piece = { key: string; donor: string; outlines: Outline[]; score: number }
+export type Piece = { key: string; donor: string; outlines: Outline[]; score: number }
 type Contour = { outline: Outline; box: Rect }
 const cache = new WeakMap<Outline[], { donor: string; pieces: Piece[] }>()
 
@@ -82,15 +82,40 @@ function extract(g: SourceGlyph): Piece[] {
   return pieces
 }
 
-export function extractedJamo(sources: SourceGlyph[], adjust: Record<string, { off: boolean }>) {
-  const choices = new Map<string, Piece>()
-  for (const g of sources) {
-    if (!isSyllable(g.key) || !g.outlines.length || adjust[g.key]?.off) continue
-    for (const piece of extract(g)) {
-      const previous = choices.get(piece.key)
-      if (!previous || piece.score > previous.score || (piece.score === previous.score && g.key < previous.donor))
-        choices.set(piece.key, piece)
+export function donorIndex(sources: SourceGlyph[], adjust: Record<string, { off: boolean }>) {
+  const index = new Map<string, Piece[]>()
+  for (const glyph of sources) {
+    if (!isSyllable(glyph.key) || !glyph.outlines.length || adjust[glyph.key]?.off) continue
+    for (const piece of extract(glyph)) {
+      const list = index.get(piece.key) ?? []
+      list.push(piece)
+      index.set(piece.key, list)
     }
   }
-  return choices
+  for (const list of index.values()) list.sort((a, b) => b.score - a.score || a.donor.charCodeAt(0) - b.donor.charCodeAt(0))
+  return index
+}
+
+export function donorOptions(index: Map<string, Piece[]>, key: string) {
+  const options = [...(index.get(key) ?? [])]
+  const prefix = key.slice(0, key.lastIndexOf(':') + 1)
+  for (const [other, list] of index) {
+    if (other !== key && other.startsWith(prefix)) options.push(...list)
+  }
+  return options
+}
+
+export function selectedPieces(index: Map<string, Piece[]>, selected: Record<string, string | null>,
+  legacyAuto: boolean, preferSheet: Record<string, boolean>) {
+  const pieces = new Map<string, Piece>()
+  if (legacyAuto) for (const [key, list] of index) {
+    if (!preferSheet[key]) pieces.set(key, list[0])
+  }
+  for (const [key, donor] of Object.entries(selected)) {
+    const piece = donor && donorOptions(index, key).find(p => p.donor === donor)
+    if (piece) pieces.set(key, piece.key === key ? piece :
+      { ...piece, key, outlines: fitDonorSlot(piece.outlines, piece.key, key) })
+    else pieces.delete(key)
+  }
+  return pieces
 }

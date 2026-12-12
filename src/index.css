@@ -254,6 +254,8 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
   overflow: auto;
   margin-top: .75rem;
 }
-.extracted-parts > div { display: grid; justify-items: center; align-content: start; gap: .2rem; padding: .45rem; }
+.extracted-parts > button { display: grid; justify-items: center; align-content: start; gap: .2rem; padding: .45rem; }
 .extracted-parts svg { width: 3.5rem; height: 3.5rem; fill: currentColor; }
-.extracted-parts span, .extracted-parts label { font-size: .85rem; }
+.extracted-parts span { font-size: .85rem; }
+
+.extracted-parts button[aria-pressed="true"], .donor-picker .chip[aria-pressed="true"] { outline: 2px solid currentColor; outline-offset: -2px; }

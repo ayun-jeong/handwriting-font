@@ -4,14 +4,14 @@ import { NO_ADJUST, svgPath } from '../core/layout.ts'
 import GlyphTile from './GlyphTile.tsx'
 import type { Project } from '../project.ts'
 
-type Props = { comparison?: import('../worker/preview.worker.ts').Comparison; project: Project; cell: NonNullable<ReturnType<typeof jamoCell>> }
+type Props = { hasDonor: boolean; comparison?: import('../worker/preview.worker.ts').Comparison; project: Project; cell: NonNullable<ReturnType<typeof jamoCell>> }
 
-export default function SyllableComparison({ project, cell, comparison }: Props) {
+export default function SyllableComparison({ project, cell, comparison, hasDonor }: Props) {
   const { glyphs, adjust, settings } = project
   const simple = comparison?.glyphs.filter((g): g is SimpleGlyph => g.type === 'simple') ?? []
   const direct = simple.find((g) => g.unicode === cell.ctx.codePointAt(0))
   const assembled = comparison?.glyphs.find((g) => g.type === 'composite')
-  const active = !adjust[cell.key]?.off && glyphs[cell.key]?.outlines.length
+  const active = !adjust[cell.key]?.off && (hasDonor || glyphs[cell.key]?.outlines.length)
   const frame = (advance: number) => `${advance / 2 - 600} -1000 1200 1300`
 
   if (!comparison) return <p className="hint" role="status">‘{cell.ctx}’ 비교 준비 중…</p>

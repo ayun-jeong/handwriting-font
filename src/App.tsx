@@ -3,7 +3,7 @@ import { request } from './engine.ts'
 import { comparisonPeers, jamoCell, isJamoKey, isSyllable } from './core/compose.ts'
 import { availableChars, type SourceGlyph } from './core/glyphset.ts'
 import { TRACE_VERSION, activateProject, projectLibrary, emptyProject, loadProject, saveProject, type Project, type ProjectEntry } from './project.ts'
-import { extractedJamo } from './core/extractJamo.ts'
+import { donorIndex, selectedPieces } from './core/extractJamo.ts'
 import { sampleText } from './sampleText.ts'
 import { useLiveFont } from './useLiveFont.ts'
 import TemplateStep from './ui/TemplateStep.tsx'
@@ -112,15 +112,16 @@ function Workspace({ id, initial, entries, onOpen }: {
     () => Object.values(project.glyphs).map((g) => ({ key: g.char, kind: g.kind, outlines: g.outlines })),
     [project.glyphs],
   )
-  const extracted = useMemo(() => project.useWrittenJamo ? extractedJamo(scanned, project.adjust) : null,
-    [scanned, project.adjust, project.useWrittenJamo])
+  const needDonors = !!(project.useWrittenJamo || editing || project.jamoDonors)
+  const donors = useMemo(() => needDonors ? donorIndex(scanned, project.adjust) : new Map(),
+    [needDonors, scanned, project.adjust])
+  const pieces = useMemo(() => selectedPieces(donors, project.jamoDonors ?? {}, !!project.useWrittenJamo,
+    project.preferSheetJamo ?? {}), [donors, project.jamoDonors, project.useWrittenJamo, project.preferSheetJamo])
   const sources = useMemo(() => {
-    if (!extracted) return scanned
-    const pieces = new Map(extracted)
-    for (const g of scanned) if (g.outlines.length && project.preferSheetJamo?.[g.key]) pieces.delete(g.key)
+    if (!pieces.size) return scanned
     return [...scanned.filter(g => !pieces.has(g.key)),
       ...Array.from(pieces.values(), p => ({ key: p.key, kind: 'hangul' as const, outlines: p.outlines }))]
-  }, [scanned, extracted, project.preferSheetJamo])
+  }, [scanned, pieces])
   const available = useMemo(() => availableChars(sources, project.adjust), [sources, project.adjust])
   const have = useMemo(() => new Set([...available.written, ...available.composable]), [available])
   const text = previewText ?? sampleText(have)
@@ -210,7 +211,7 @@ function Workspace({ id, initial, entries, onOpen }: {
           <AdjustStep
             project={project} update={update} family={live.family} building={live.building || pending.length > 0} counts={counts}
             editorText={editorText} setEditorText={(editorText) => update((p) => ({ ...p, editorText }))}
-            extracted={extracted} editing={editing} setEditing={setEditing} comparison={live.comparison} peers={peers} examples={available.examples} written={available.written} composable={available.composable} text={text} setText={(previewText) => update((p) => ({ ...p, previewText }))}
+            donors={donors} pieces={pieces} editing={editing} setEditing={setEditing} comparison={live.comparison} peers={peers} examples={available.examples} written={available.written} composable={available.composable} text={text} setText={(previewText) => update((p) => ({ ...p, previewText }))}
             onAdd={() => setStep(2)} onNext={() => setStep(4)}
           />
         )}
