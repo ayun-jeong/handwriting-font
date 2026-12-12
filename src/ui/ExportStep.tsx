@@ -3,11 +3,11 @@ import { useState } from 'react'
 import woff2Wasm from '../../node_modules/fonteditor-core/woff2/woff2.wasm?url'
 import type { Counts, Update } from '../App.tsx'
 import { buildOTF, buildTTF, buildWOFF2, type Embedding } from '../core/font.ts'
-import { buildGlyphSet } from '../core/glyphset.ts'
+import { buildGlyphSet, type SourceGlyph } from '../core/glyphset.ts'
 import type { Project } from '../project.ts'
 import { download } from './download.ts'
 
-type Props = { tracing: boolean; project: Project; update: Update; family: string | null; counts: Counts; sample: string }
+type Props = { sources: SourceGlyph[]; tracing: boolean; project: Project; update: Update; family: string | null; counts: Counts; sample: string }
 type Format = 'ttf' | 'otf' | 'woff2'
 type Scope = 'all' | 'ks'
 
@@ -17,7 +17,7 @@ const FORMATS: { f: Format; title: string; desc: string; mime: string }[] = [
   { f: 'woff2', title: 'WOFF2', desc: '웹사이트에 쓸 때. 설치용은 아니에요.', mime: 'font/woff2' },
 ]
 
-export default function ExportStep({ tracing, project, update, family, counts, sample }: Props) {
+export default function ExportStep({ sources, tracing, project, update, family, counts, sample }: Props) {
   const [busy, setBusy] = useState<Format | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [scope, setScope] = useState<Scope>('all')
@@ -29,7 +29,6 @@ export default function ExportStep({ tracing, project, update, family, counts, s
     try {
       // let the button repaint before the heavy work
       await new Promise((r) => setTimeout(r, 30))
-      const sources = Object.values(project.glyphs).map((g) => ({ key: g.char, kind: g.kind, outlines: g.outlines }))
       const set = buildGlyphSet(sources, project.settings, project.adjust, { scope })
       const meta = { family: name, embedding: project.embedding, settings: project.settings }
       let bytes: Uint8Array
@@ -52,7 +51,7 @@ export default function ExportStep({ tracing, project, update, family, counts, s
       <h2 id="e-h">폰트 받기</h2>
       <p className="lead">
         직접 쓴 한글 {counts.hangul}자, 영문·숫자·기호 {counts.latin}자
-        {counts.jamo > 0 && (scope === 'all' ? <>, 자모로 조합한 한글 {counts.composable.toLocaleString()}자</> : <>, 완성형 2,350자 중 나머지는 자모로 조합한 글자</>)}가 들어가요.
+        {(counts.jamo > 0 || counts.composable > 0) && (scope === 'all' ? <>, 자모로 조합한 한글 {counts.composable.toLocaleString()}자</> : <>, 완성형 2,350자 중 나머지는 자모로 조합한 글자</>)}가 들어가요.
         없는 글자는 앱이 다른 글꼴로 채워서 보여 줘요.
       </p>
 
@@ -63,7 +62,7 @@ export default function ExportStep({ tracing, project, update, family, counts, s
             <input id="font-name" type="text" maxLength={40} value={project.fontName} onChange={(e) => update((p) => ({ ...p, fontName: e.target.value }))} />
             <p className="hint">앱의 글꼴 목록에 이 이름으로 보여요.</p>
           </div>
-          {counts.jamo > 0 && (
+          {(counts.jamo > 0 || counts.composable > 0) && (
             <fieldset className="field">
               <legend><b>한글 글자 수</b></legend>
               <label className="radio">

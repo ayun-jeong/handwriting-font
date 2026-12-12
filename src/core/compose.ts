@@ -75,6 +75,10 @@ const regionL = (type: number) => REGIONS.L[String(type)]
 const regionV = (cls: number, fin: number) => REGIONS.V[String(cls + 1 + fin * 3)]
 const regionT = (cls: number) => REGIONS.T[String(cls + 4)]
 
+export function normalizeFinal(outlines: Outline[], cls: number) {
+  return cls === 0 ? outlines : mapRect(outlines, regionT(cls), regionT(0))
+}
+
 /** Written pieces (jamo key -> outlines) -> every variant that can be made from them. */
 export function resolveVariants(written: Map<string, Outline[]>, sources?: Map<VariantId, string>): Map<VariantId, Outline[]> {
   const out = new Map<VariantId, Outline[]>()
@@ -82,7 +86,7 @@ export function resolveVariants(written: Map<string, Outline[]>, sources?: Map<V
     for (let type = 1; type <= 6; type++) {
       const sibling = type <= 3 ? type + 3 : type - 3
       const order = [type, sibling, 1, 4, 2, 5, 3, 6]
-      const src = order.find((s) => s <= 5 && written.has(`j:L:${l}:${s}`))
+      const src = order.find((s) => written.has(`j:L:${l}:${s}`))
       if (src === undefined) continue
       const o = written.get(`j:L:${l}:${src}`)!
       sources?.set(`L:${l}:${type}`, `j:L:${l}:${src}`)

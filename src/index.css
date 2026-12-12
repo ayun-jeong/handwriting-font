@@ -245,3 +245,15 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 .project-tools, .project-tools form { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 .project-tools form { flex-basis: 100%; }
 .project-tools select, .project-tools input { max-width: 100%; min-width: 0; padding: .4rem; font: inherit; }
+
+.extracted-parts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr));
+  gap: .5rem;
+  max-height: 24rem;
+  overflow: auto;
+  margin-top: .75rem;
+}
+.extracted-parts > div { display: grid; justify-items: center; align-content: start; gap: .2rem; padding: .45rem; }
+.extracted-parts svg { width: 3.5rem; height: 3.5rem; fill: currentColor; }
+.extracted-parts span, .extracted-parts label { font-size: .85rem; }

@@ -11,6 +11,8 @@ import PartEditor from './PartEditor.tsx'
 import ShapeCanvas, { type Tool } from './ShapeCanvas.tsx'
 
 type Props = {
+  extractedFrom?: string
+  onPreferSheet: (useSheet: boolean) => void
   editorText: string
   setEditorText: (text: string) => void
   editorRuns: ReturnType<typeof import('./previewRuns.ts').previewRuns>
@@ -175,6 +177,11 @@ export default function GlyphEditor(props: Props) {
           <p className="hint warn">현재 설정에서 남은 획이 없어요. 이 글자는 폰트에서 빠지고, 자모로 조합할 수 있으면 조합한 글자가 대신 들어가요.</p>
         )}
 
+        {cell && props.extractedFrom && <label className="hint">
+          <input type="checkbox" checked={!!props.project.preferSheetJamo?.[cell.key]}
+            onChange={e => props.onPreferSheet(e.target.checked)} />
+          조합할 때 ‘{props.extractedFrom}’에서 가져온 자모 대신 여기서 고친 양식 자모 사용
+        </label>}
         {cell && <SyllableComparison project={props.project} cell={cell} comparison={props.comparison} />}
         {jamo && <p className="hint">{props.examples.length ? '이 자모가 실제로 쓰인 글자' : '현재 폰트에서 이 자모를 사용해 조합한 글자가 없어요.'}</p>}
         <label htmlFor="ge-preview-extra">미리보기에 글자 추가</label>

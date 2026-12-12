@@ -2,8 +2,8 @@ import { previewRuns } from './previewRuns.ts'
 import { useMemo, useState } from 'react'
 import type { Counts, Update } from '../App.tsx'
 import type { Stroke } from '../core/brush.ts'
-import { isJamoKey, isSyllable, jamoLabel } from '../core/compose.ts'
-import { DEFAULT_SETTINGS, NO_ADJUST, autoAlign, type Settings } from '../core/layout.ts'
+import { JAMO_L, JAMO_V, JAMO_T, isJamoKey, isSyllable, jamoLabel } from '../core/compose.ts'
+import { DEFAULT_SETTINGS, NO_ADJUST, autoAlign, svgPath, type Settings } from '../core/layout.ts'
 import type { GlyphRec, Project } from '../project.ts'
 import TidyControls from './TidyControls.tsx'
 import GlyphEditor from './GlyphEditor.tsx'
@@ -11,6 +11,7 @@ import GlyphTile from './GlyphTile.tsx'
 import type { Tool } from './ShapeCanvas.tsx'
 
 type Props = {
+  extracted: ReturnType<typeof import('../core/extractJamo.ts').extractedJamo> | null
   project: Project
   update: Update
   family: string | null
@@ -87,7 +88,8 @@ const GROUPS: { title: string; note?: string; items: SliderDef[] }[] = [
 
 type Filter = 'all' | 'hangul' | 'jamo' | 'latin' | 'off'
 
-export default function AdjustStep({ project, update, family, building, counts, editorText, setEditorText, editing, setEditing, comparison, peers, examples, written, composable, text, setText, onAdd, onNext }: Props) {
+export default function AdjustStep({ extracted, project, update, family, building, counts, editorText, setEditorText, editing, setEditing, comparison, peers, examples, written, composable, text, setText, onAdd, onNext }: Props) {
+  const [showParts, setShowParts] = useState(false)
   const [size, setSize] = useState(40)
   const [filter, setFilter] = useState<Filter>('all')
   const [selected, setSelected] = useState<Set<string> | null>(null)
@@ -199,8 +201,33 @@ export default function AdjustStep({ project, update, family, building, counts, 
         <textarea id="preview-text" className="preview-text" rows={3} value={text} onChange={(e) => setText(e.target.value)} spellCheck={false} />
       </div>
 
+      {counts.hangul > 0 && <fieldset className="card group">
+        <legend>조합에 쓸 자모</legend>
+        <label><input type="checkbox" checked={!!project.useWrittenJamo}
+          onChange={e => { const checked = e.target.checked; update(p => ({ ...p, useWrittenJamo: checked })) }} />
+          직접 쓴 글자에서 자모 가져오기</label>
+        <p className="hint">초성·모음·받침의 획을 나눌 수 있는 글자에서 가져와요. 추출하기 어려운 자모는 따로 쓴 자모가 있으면 사용해요.</p>
+        {extracted && <details open={showParts} onToggle={e => setShowParts(e.currentTarget.open)}>
+          <summary>추출한 자모 {extracted.size}개 확인</summary>
+          {showParts && <div className="extracted-parts">{Array.from(extracted.values(), p => {
+            const [, role, index] = p.key.split(':')
+            const label = role === 'L' ? '초성' : role === 'V' ? '모음' : '받침'
+            const chars = role === 'L' ? JAMO_L : role === 'V' ? JAMO_V : JAMO_T
+            const sheet = project.glyphs[p.key]
+            const useSheet = !!sheet?.outlines.length && !!project.preferSheetJamo?.[p.key]
+            return <div key={p.key}>
+              <svg viewBox="0 -880 1000 1000" aria-hidden="true"><path d={svgPath(useSheet ? sheet.outlines : p.outlines)} /></svg>
+              <b>{label} {chars[Number(index)]}</b><span>{useSheet ? '자모 양식' : '‘' + p.donor + '’에서 추출'}</span>
+              {!!sheet?.outlines.length && <label><input type="checkbox" checked={useSheet}
+                onChange={e => { const checked = e.target.checked; update(pr => ({ ...pr,
+                  preferSheetJamo: { ...pr.preferSheetJamo, [p.key]: checked } })) }} />양식 자모 사용</label>}
+            </div>
+          })}{!extracted.size && '분리할 수 있는 자모가 아직 없어요.'}</div>}
+        </details>}
+      </fieldset>}
+
       <div className="controls">
-        {GROUPS.filter((g) => g.title !== '조합한 한글' || counts.jamo > 0).map((g) => (
+        {GROUPS.filter((g) => g.title !== '조합한 한글' || counts.jamo > 0 || !!extracted?.size).map((g) => (
           <fieldset key={g.title} className="card group">
             <legend>{g.title}</legend>
             {g.items.map((it) => (
@@ -273,6 +300,8 @@ export default function AdjustStep({ project, update, family, building, counts, 
       {editing && project.glyphs[editing] && (
         <GlyphEditor
           key={editing}
+          extractedFrom={extracted?.get(editing)?.donor}
+          onPreferSheet={checked => update(p => ({ ...p, preferSheetJamo: { ...p.preferSheetJamo, [editing]: checked } }))}
           editorText={editorText} setEditorText={setEditorText} editorRuns={editorRuns}
           project={project}
           peers={peers.length ? peers : undefined} comparison={comparison}

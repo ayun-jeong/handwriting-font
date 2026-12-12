@@ -38,6 +38,8 @@ export type Project = {
   glyphs: Record<string, GlyphRec>
   settings: Settings
   adjust: Record<string, GlyphAdjust>
+  useWrittenJamo?: boolean
+  preferSheetJamo?: Record<string, boolean>
   editorText?: string
   previewText?: string | null
   fontName: string
