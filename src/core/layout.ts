@@ -61,8 +61,12 @@ export const median = (values: number[]) => {
   return sorted.length ? (sorted[mid] + sorted[(sorted.length - 1) >> 1]) / 2 : undefined
 }
 
-/** Measure open syllables across the ink, and syllables with a final from top to bottom. */
+/** Index of the open or closed Hangul reference group. */
 export const syllableSizeAxis = (ch: string): 0 | 1 => (ch.charCodeAt(0) - 0xac00) % 28 === 0 ? 0 : 1
+
+// A uniform enlargement scales this measure by the same factor on both axes.
+export const hangulSize = (group: 0 | 1, width: number, height: number) =>
+  group ? height : Math.pow(width, 0.45) * Math.pow(height, 0.55)
 
 function sizeGroup(c: string) {
   if (c.length === 1 && c >= '가' && c <= '힣') return syllableSizeAxis(c) ? 'closed' : 'open'
@@ -91,15 +95,25 @@ export function autoAlign(glyphs: GlyphShape[]): Map<string, AutoPlacement> {
     groups.set(g.group, sizes)
   }
   const target = new Map([...groups].map(([group, sizes]) => [group, median(sizes)!]))
-  const closedWidth = median(measured.filter((g) => g.group === 'closed' && g.width > 0).map((g) => g.width))
-  if (closedWidth && target.has('open')) target.set('open', Math.min(target.get('open')!, closedWidth))
+  const openHeight = median(measured.filter((g) => g.group === 'open').map((g) => g.height))
+  const closedHeight = target.get('closed')
+  const openWidth = target.get('open')
+  if (openWidth && openHeight) {
+    // Give a low-written body enough presence beside syllables with a final.
+    const referenceHeight = closedHeight && groups.get('closed')!.length >= 3
+      ? Math.max(openHeight, Math.min(openHeight * 1.25, closedHeight * .94)) : openHeight
+    const closedWidths = measured.filter((g) => g.group === 'closed' && g.width > 0).map((g) => g.width)
+    const referenceWidth = closedWidths.length >= 3
+      ? Math.max(openWidth, Math.min(openWidth * 1.25, median(closedWidths)! * .9)) : openWidth
+    target.set('open', hangulSize(0, referenceWidth, referenceHeight))
+  }
   const xHeight = target.get('short') ?? (target.get('tail') ?? target.get('tall') ?? target.get('caps') ?? 560) * 0.72
   const tall = target.get('tall') ?? target.get('caps') ?? xHeight * 1.4
   const dotted = measured.find((g) => g.char === 'i')?.height ?? tall
   const depth = Math.max(xHeight * 0.15, Math.min(xHeight * 0.75, (target.get('tail') ?? xHeight * 1.4) - xHeight))
   const out = new Map<string, AutoPlacement>()
   for (const g of measured) {
-    const extent = g.group === 'open' ? g.width : g.height
+    const extent = g.group === 'open' ? hangulSize(0, g.width, g.height) : g.height
     let desired = target.get(g.group) ?? extent
     let anchor = g.bottom, line = 0
     if (g.kind === 'hangul') {

@@ -5,9 +5,10 @@
 // 11,172-syllable font small (a few hundred KB instead of several MB).
 import { ALL_SYLLABLES, isJamoKey, isSyllable, resolveVariants, syllableParts, type Rect, type VariantId } from './compose.ts'
 import syllables from './data/syllables.json' with { type: 'json' }
+import { fitHandwrittenParts } from './handwrittenParts.ts'
 import { matchStroke, strokeWidth } from './strokeWidth.ts'
 import type { Kind, Pt } from './geometry.ts'
-import { MID, NO_ADJUST, SIDE, autoAlign, bounds, median, syllableSizeAxis, layoutGlyph, type GlyphAdjust, type Settings } from './layout.ts'
+import { MID, NO_ADJUST, SIDE, autoAlign, bounds, median, hangulSize, syllableSizeAxis, layoutGlyph, type GlyphAdjust, type Settings } from './layout.ts'
 import { mapOutlines, type Outline } from './tracer.ts'
 
 export type SourceGlyph = { key: string; kind: Kind; outlines: Outline[] }
@@ -51,12 +52,13 @@ export function composedToFont([x, y]: Pt, s: Settings): Pt {
 export type GlyphSet = { glyphs: FontGlyph[]; written: Set<string>; composed: Set<string> }
 
 export function buildGlyphSet(sources: SourceGlyph[], s: Settings, adjust: Record<string, GlyphAdjust>, which: SyllableScope): GlyphSet {
+  const originalPieces = new Map<string, Outline[]>()
   const pieces = new Map<string, Outline[]>()
   const plain: SourceGlyph[] = []
   for (const g of sources) {
     const a = adjust[g.key] ?? NO_ADJUST
     if (a.off || !g.outlines.length) continue // erased completely in the editor: as if never written
-    if (isJamoKey(g.key)) pieces.set(g.key, adjustPiece(g.outlines, a))
+    if (isJamoKey(g.key)) { originalPieces.set(g.key, g.outlines); pieces.set(g.key, adjustPiece(g.outlines, a)) }
     else plain.push(g)
   }
 
@@ -83,12 +85,14 @@ export function buildGlyphSet(sources: SourceGlyph[], s: Settings, adjust: Recor
 
   const composed = new Set<string>()
   if (!pieces.size) return { glyphs, written, composed }
-  const variants = resolveVariants(pieces)
+  const variants = fitHandwrittenParts(plain, resolveVariants(originalPieces), resolveVariants(pieces), s.align)
   const rawBounds = new Map([...variants].map(([id, outlines]) => [id, bounds(outlines)]))
   const rawExtent = (parts: VariantId[], axis: 0 | 1) => {
     const boxes = parts.map((id) => rawBounds.get(id)!)
     return Math.max(...boxes.map((b) => b[axis + 2])) - Math.min(...boxes.map((b) => b[axis]))
   }
+  const rawSize = (parts: VariantId[], group: 0 | 1) =>
+    hangulSize(group, group ? 0 : rawExtent(parts, 0), rawExtent(parts, 1))
   // Older projects only stored the composed-size slider. Recover its original fit so
   // relative manual changes to that slider still work after individual syllables are sized.
   let fitted = s.composedFitScale
@@ -103,7 +107,7 @@ export function buildGlyphSet(sources: SourceGlyph[], s: Settings, adjust: Recor
     }
     fitted = ratios.length >= 8 ? Math.min(1.6, Math.max(0.6, median(ratios)!)) : 1
   }
-  const targetSize = [median(widths[0]) ?? median(widths[1]), median(heights[1])]
+  const targetSize = [widths[0].length ? hangulSize(0, median(widths[0])!, median(heights[0])!) : undefined, median(heights[1])]
   // With only jamo or a partial sheet, use available syllables of the same form.
   // The reference must stay the same in a one-word preview and in a full export.
   for (const axis of [0, 1] as const) {
@@ -112,7 +116,7 @@ export function buildGlyphSet(sources: SourceGlyph[], s: Settings, adjust: Recor
     for (const ch of exampleOrder) {
       if (syllableSizeAxis(ch) !== axis) continue
       const parts = syllableParts(ch, variants)
-      if (parts) spans.push(rawExtent(parts, axis) * fitted * s.hangulScale)
+      if (parts) spans.push(rawSize(parts, axis) * fitted * s.hangulScale)
       if (spans.length === 128) break
     }
     targetSize[axis] = median(spans)
@@ -144,7 +148,7 @@ export function buildGlyphSet(sources: SourceGlyph[], s: Settings, adjust: Recor
     const parts = syllableParts(ch, variants)
     if (!parts) continue
     const group = syllableSizeAxis(ch)
-    const sourceSize = rawExtent(parts, group)
+    const sourceSize = rawSize(parts, group)
     const h = sourceSize * fitted * s.hangulScale
     const ratio = h && targetSize[group] ? targetSize[group] / h : 1
     const desired = 1 + s.align * (Math.max(0.65, Math.min(1.55, ratio)) - 1)
@@ -152,7 +156,8 @@ export function buildGlyphSet(sources: SourceGlyph[], s: Settings, adjust: Recor
     let components = parts.map((id) => variant(id, factor))
     // Offsetting the pen can also shorten or extend the tips. Check the resulting ink extent.
     if (targetSize[group] && s.align && s.weightMatch) {
-      const actual = Math.max(...components.map((p) => p.bounds[group + 2])) - Math.min(...components.map((p) => p.bounds[group]))
+      const extent = (axis: number) => Math.max(...components.map((p) => p.bounds[axis + 2])) - Math.min(...components.map((p) => p.bounds[axis]))
+      const actual = hangulSize(group, group ? 0 : extent(0), extent(1))
       const wanted = sourceSize * s.composedScale * s.hangulScale * desired
       if (actual > 0) {
         const refined = Math.round(20 * Math.max(0.65, Math.min(1.55, factor * wanted / actual))) / 20

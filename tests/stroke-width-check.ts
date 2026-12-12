@@ -1,5 +1,5 @@
 import { buildGlyphSet, type SourceGlyph } from '../src/core/glyphset.ts'
-import { DEFAULT_SETTINGS } from '../src/core/layout.ts'
+import { DEFAULT_SETTINGS, hangulSize } from '../src/core/layout.ts'
 import assert from 'node:assert/strict'
 import type { Pt } from '../src/core/geometry.ts'
 import type { Outline } from '../src/core/tracer.ts'
@@ -39,7 +39,7 @@ function compare(weightMatch: number) {
   })
   const a = direct.bounds, b = assembled.bounds
   assert(Math.abs((a[1] + a[3]) - (b[1] + b[3])) <= 2)
-  assert(Math.abs((a[2] - a[0]) - (b[2] - b[0])) < 35)
+  assert(Math.abs(hangulSize(0, a[2] - a[0], a[3] - a[1]) - hangulSize(0, b[2] - b[0], b[3] - b[1])) < 35)
   return Math.abs(strokeWidth(direct.outlines) - strokeWidth(pieces))
 }
 assert(compare(1) < compare(0))

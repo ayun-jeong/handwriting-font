@@ -2,7 +2,7 @@
 import { koreanPage } from './core/charsets.ts'
 import { isSyllable } from './core/compose.ts'
 import { assembledOutlines } from './core/glyphset.ts'
-import { bounds, fitScale, syllableSizeAxis } from './core/layout.ts'
+import { bounds, fitScale, hangulSize, syllableSizeAxis } from './core/layout.ts'
 import type { Outline } from './core/tracer.ts'
 import type { Project } from './project.ts'
 
@@ -18,7 +18,7 @@ export function refit(p: Project): Project {
 
   const size = (ch: string, outlines: Outline[]) => {
     const b = bounds(outlines), axis = syllableSizeAxis(ch)
-    return b[axis + 2] - b[axis]
+    return hangulSize(axis, b[2] - b[0], b[3] - b[1])
   }
 
   // Hangul size: from the user's own syllables, or from assembled ones until there are some
