@@ -241,3 +241,7 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 
 .part-surface polyline { fill: none; pointer-events: none; }
 .canvas-tools { display: flex; justify-content: flex-end; margin-bottom: .25rem; }
+
+.project-tools, .project-tools form { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.project-tools form { flex-basis: 100%; }
+.project-tools select, .project-tools input { max-width: 100%; min-width: 0; padding: .4rem; font: inherit; }

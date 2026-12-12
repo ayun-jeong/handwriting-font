@@ -33,6 +33,7 @@ export type PhotoItem = {
 }
 
 type Props = {
+  onUploadChange: Dispatch<SetStateAction<number>>
   photos: PhotoItem[]
   setPhotos: Dispatch<SetStateAction<PhotoItem[]>>
   update: Update
@@ -50,7 +51,7 @@ const FAIL: Record<string, (markers: number) => string> = {
   page: () => '이 사이트에서 받은 템플릿이 아닌 것 같아요.',
 }
 
-export default function PhotosStep({ photos, setPhotos, update, weight, sensitivity, counts, onNext }: Props) {
+export default function PhotosStep({ onUploadChange, photos, setPhotos, update, weight, sensitivity, counts, onNext }: Props) {
   const [dragging, setDragging] = useState(false)
   const pick = useRef<HTMLInputElement>(null)
   const camera = useRef<HTMLInputElement>(null)
@@ -137,10 +138,13 @@ export default function PhotosStep({ photos, setPhotos, update, weight, sensitiv
 
   async function handleFiles(files: FileList | null) {
     if (!files) return
-    for (const f of Array.from(files)) {
-      if (isPdf(f)) await handlePdf(f)
-      else if (f.type.startsWith('image/') || /\.(heic|heif|jpe?g|png|webp)$/i.test(f.name)) await handlePhoto(f)
-    }
+    onUploadChange((n) => n + 1)
+    try {
+      for (const f of Array.from(files)) {
+        if (isPdf(f)) await handlePdf(f)
+        else if (f.type.startsWith('image/') || /\.(heic|heif|jpe?g|png|webp)$/i.test(f.name)) await handlePhoto(f)
+      }
+    } finally { onUploadChange((n) => n - 1) }
   }
 
   return (

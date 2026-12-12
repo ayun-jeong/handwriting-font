@@ -1,5 +1,5 @@
 // Everything the user made, kept in this browser's IndexedDB only (never sent anywhere).
-import { del, get, set } from 'idb-keyval'
+import { get, getMany, keys, set, setMany } from 'idb-keyval'
 import type { Embedding } from './core/font.ts'
 import type { Stroke } from './core/brush.ts'
 import { isJamoKey } from './core/compose.ts'
@@ -38,6 +38,8 @@ export type Project = {
   glyphs: Record<string, GlyphRec>
   settings: Settings
   adjust: Record<string, GlyphAdjust>
+  editorText?: string
+  previewText?: string | null
   fontName: string
   embedding: Embedding
   /** Weight the stored outlines were traced at. */
@@ -52,46 +54,53 @@ export function emptyProject(): Project {
 
 const KEY = 'handwriting-font/project-v1'
 
-export async function loadProject(): Promise<Project | null> {
-  try {
-    const p = (await get(KEY)) as Project | undefined
-    if (p?.version !== 1) return null
-    const f = (p as { fitted?: { hangul?: unknown; latin?: boolean; composed?: boolean } }).fitted
-    const fitted: Project['fitted'] = {
-      hangul: f?.hangul === true ? 'written' : f?.hangul === 'composed' || f?.hangul === 'written' ? f.hangul : 'none',
-      latin: !!f?.latin, composed: !!f?.composed,
-    }
-    const { tidy: previousGlobalTidy, ...savedSettings } = p.settings as Settings & { tidy?: number }
-    const settings = { ...DEFAULT_SETTINGS, ...savedSettings }
-    // Keep the appearance of existing glyphs when migrating the former global control.
-    const glyphs = previousGlobalTidy
-      ? Object.fromEntries(Object.entries(p.glyphs).map(([key, g]) => [key, { ...g, tidy: g.tidy ?? previousGlobalTidy }]))
-      : p.glyphs
-    let adjust = p.adjust
-    // saved before the automatic line-up: heights were matched against glyphs that weren't lined up yet
-    if ((p.settings as Partial<Settings>).align === undefined) {
-      settings.composedShift = 0
-      const moved = autoAlign(Object.values(p.glyphs).filter((g) => !isJamoKey(g.char)))
-      adjust = Object.fromEntries(Object.entries(p.adjust).map(([k, a]) => [k, moved.has(k) ? { ...a, dy: 0 } : a]))
-    }
-    return { ...emptyProject(), ...p, traceVersion: p.traceVersion ?? 1, glyphs, settings, adjust, fitted }
-  } catch {
-    return null
-  }
+const FIRST = 'first'
+const ACTIVE = 'handwriting-font/active'
+const META = 'handwriting-font/name/'
+const projectKey = (id: string) => id === FIRST ? KEY : `handwriting-font/projects/${id}`
+export type ProjectEntry = { id: string; name: string; stored?: boolean }
+
+export async function projectLibrary() {
+  const id = await get<string>(ACTIVE) ?? FIRST
+  const names = (await keys()).filter((key): key is string => typeof key === 'string' && key.startsWith(META))
+  const entries = (await getMany<ProjectEntry>(names)).filter((entry): entry is ProjectEntry => !!entry)
+  const project = await loadProject(id) ?? (id === FIRST ? emptyProject() : null)
+  if (!project) throw new Error('Project missing')
+  if (!entries.some((entry) => entry.id === id)) entries.push({ id, name: project.fontName })
+  return { id, project, entries }
 }
 
-export async function saveProject(p: Project): Promise<void> {
-  try {
-    await set(KEY, p)
-  } catch {
-    // storage blocked (private mode, quota): the session still works, it just won't be restored
+export async function loadProject(id: string): Promise<Project | null> {
+  const p = await get<Project>(projectKey(id))
+  if (!p) return null
+  if (p.version !== 1) throw new Error('Unsupported project')
+  const f = (p as { fitted?: { hangul?: unknown; latin?: boolean; composed?: boolean } }).fitted
+  const fitted: Project['fitted'] = {
+    hangul: f?.hangul === true ? 'written' : f?.hangul === 'composed' || f?.hangul === 'written' ? f.hangul : 'none',
+    latin: !!f?.latin, composed: !!f?.composed,
   }
+  const { tidy: previousGlobalTidy, ...savedSettings } = p.settings as Settings & { tidy?: number }
+  const settings = { ...DEFAULT_SETTINGS, ...savedSettings }
+  // Keep the appearance of existing glyphs when migrating the former global control.
+  const glyphs = previousGlobalTidy
+    ? Object.fromEntries(Object.entries(p.glyphs).map(([key, g]) => [key, { ...g, tidy: g.tidy ?? previousGlobalTidy }]))
+    : p.glyphs
+  let adjust = p.adjust
+  // saved before the automatic line-up: heights were matched against glyphs that weren't lined up yet
+  if ((p.settings as Partial<Settings>).align === undefined) {
+    settings.composedShift = 0
+    const moved = autoAlign(Object.values(p.glyphs).filter((g) => !isJamoKey(g.char)))
+    adjust = Object.fromEntries(Object.entries(p.adjust).map(([k, a]) => [k, moved.has(k) ? { ...a, dy: 0 } : a]))
+  }
+  return { ...emptyProject(), ...p, traceVersion: p.traceVersion ?? 1, glyphs, settings, adjust, fitted }
 }
 
-export async function clearProject(): Promise<void> {
-  try {
-    await del(KEY)
-  } catch {
-    // nothing stored
-  }
+export function saveProject(id: string, project: Project, activate = false) {
+  const entries: [string, unknown][] = [[projectKey(id), project], [META + id, { id, name: project.fontName, stored: true }]]
+  if (activate) entries.push([ACTIVE, id])
+  return setMany(entries)
+}
+
+export function activateProject(id: string) {
+  return set(ACTIVE, id)
 }

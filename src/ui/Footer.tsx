@@ -1,5 +1,3 @@
-import { useState } from 'react'
-
 const LICENSES: [string, string, string][] = [
   ['OpenCV.js (@techstark/opencv-js)', 'Apache-2.0', 'https://github.com/TechStark/opencv-js'],
   ['fonteditor-core', 'MIT', 'https://github.com/kekee000/fonteditor-core'],
@@ -17,24 +15,10 @@ const LICENSES: [string, string, string][] = [
   ['Pretendard (자모 안내 글자 모양)', 'SIL OFL 1.1, © Kil Hyung-jin', 'https://github.com/orioncactus/pretendard'],
 ]
 
-export default function Footer({ onRestart, hasWork }: { onRestart: () => void; hasWork: boolean }) {
-  const [asking, setAsking] = useState(false)
+export default function Footer() {
   return (
     <footer className="foot">
       <p>사진·PDF와 글씨는 이 브라우저 안에서만 처리되고 저장돼요. 서버로 보내지 않고, 방문 기록도 모으지 않아요.</p>
-      {hasWork && (
-        <div className="restart">
-          {asking ? (
-            <>
-              <span>모은 글자와 설정이 모두 지워져요.</span>
-              <button type="button" className="danger" onClick={() => { setAsking(false); onRestart() }}>지우고 처음부터</button>
-              <button type="button" className="ghost" onClick={() => setAsking(false)}>취소</button>
-            </>
-          ) : (
-            <button type="button" className="ghost" onClick={() => setAsking(true)}>처음부터 다시 하기</button>
-          )}
-        </div>
-      )}
       <details>
         <summary>오픈소스 라이선스</summary>
         <ul>
