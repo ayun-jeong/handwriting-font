@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { request } from './engine.ts'
-import { comparisonPeers, isJamoKey, isSyllable } from './core/compose.ts'
+import { comparisonPeers, jamoCell, isJamoKey, isSyllable } from './core/compose.ts'
 import { availableChars, type SourceGlyph } from './core/glyphset.ts'
 import { TRACE_VERSION, activateProject, projectLibrary, emptyProject, loadProject, saveProject, type Project, type ProjectEntry } from './project.ts'
 import { sampleText } from './sampleText.ts'
@@ -40,7 +40,9 @@ function Workspace({ id, initial, entries, onOpen }: {
   id: string; initial: Project; entries: ProjectEntry[]; onOpen: (library: Awaited<ReturnType<typeof projectLibrary>>) => void
 }) {
   const [project, setProject] = useState(initial)
-  const [step, setStep] = useState<Step>(Object.keys(initial.glyphs).length ? 3 : 1)
+  const [step, changeStep] = useState<Step>(Object.keys(initial.glyphs).length ? 3 : 1)
+  const [editing, setEditing] = useState<string | null>(null)
+  const setStep = (next: Step) => { if (next !== step) setEditing(null); changeStep(next) }
   const [busy, setBusy] = useState(false)
   const [uploads, setUploads] = useState(0)
   const [creating, setCreating] = useState(false)
@@ -112,10 +114,11 @@ function Workspace({ id, initial, entries, onOpen }: {
   const available = useMemo(() => availableChars(sources, project.adjust), [sources, project.adjust])
   const have = useMemo(() => new Set([...available.written, ...available.composable]), [available])
   const text = previewText ?? sampleText(have)
-  const peers = useMemo(() => new Map(sources.filter((g) => isSyllable(g.key))
-    .map((g) => [g.key, comparisonPeers(g.key, have)])), [sources, have])
-  const fontChars = useMemo(() => [...new Set([...text, ...editorText, ...sampleText(have), ...available.written, ...[...peers.values()].flat(), ...[...available.examples.values()].flat()])].join(''), [text, editorText, have, available, peers])
-  const live = useLiveFont(sources, project.settings, project.adjust, fontChars)
+  const active = step === 3 ? editing : null
+  const peers = useMemo(() => active && isSyllable(active) ? comparisonPeers(active, have) : [], [active, have])
+  const fontChars = [...new Set(text + sampleText(have) + (active ? editorText + peers.join('') +
+    (available.examples.get(active) ?? []).join('') : ''))].join('')
+  const live = useLiveFont(sources, project.settings, project.adjust, fontChars, active ? jamoCell(active)?.ctx : undefined)
 
   const counts: Counts = useMemo(() => {
     let hangul = 0, jamo = 0, latin = 0
@@ -197,7 +200,7 @@ function Workspace({ id, initial, entries, onOpen }: {
           <AdjustStep
             project={project} update={update} family={live.family} building={live.building || pending.length > 0} counts={counts}
             editorText={editorText} setEditorText={(editorText) => update((p) => ({ ...p, editorText }))}
-            peers={peers} examples={available.examples} written={available.written} composable={available.composable} text={text} setText={(previewText) => update((p) => ({ ...p, previewText }))}
+            editing={editing} setEditing={setEditing} comparison={live.comparison} peers={peers} examples={available.examples} written={available.written} composable={available.composable} text={text} setText={(previewText) => update((p) => ({ ...p, previewText }))}
             onAdd={() => setStep(2)} onNext={() => setStep(4)}
           />
         )}

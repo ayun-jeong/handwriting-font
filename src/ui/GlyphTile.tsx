@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import { isJamoKey, jamoCell } from '../core/compose.ts'
 import type { Pt } from '../core/geometry.ts'
 import { bounds, layoutGlyph, svgPath, type AutoPlacement, type GlyphAdjust, type Settings } from '../core/layout.ts'
@@ -8,7 +9,7 @@ import type { GlyphRec } from '../project.ts'
 type Props = { glyph: GlyphRec; settings: Settings; adjust: GlyphAdjust; /** Offset from autoAlign. */ auto?: AutoPlacement; className?: string }
 
 /** Written glyphs are drawn as they will be spaced; jamo pieces in place, over the rest of their guide syllable. */
-export default function GlyphTile({ glyph, settings: s, adjust: a, auto, className }: Props) {
+function GlyphTile({ glyph, settings: s, adjust: a, auto, className }: Props) {
   if (isJamoKey(glyph.char)) {
     const cell = jamoCell(glyph.char)
     const [x0, y0, x1, y1] = bounds(glyph.outlines)
@@ -34,3 +35,7 @@ export default function GlyphTile({ glyph, settings: s, adjust: a, auto, classNa
     </svg>
   )
 }
+
+export default memo(GlyphTile, (a, b) => a.glyph === b.glyph && a.settings === b.settings &&
+  a.adjust === b.adjust && a.className === b.className && a.auto?.anchor === b.auto?.anchor &&
+  a.auto?.dy === b.auto?.dy && a.auto?.scale === b.auto?.scale && a.auto?.targetWidth === b.auto?.targetWidth)

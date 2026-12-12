@@ -14,6 +14,7 @@ type Props = {
   editorText: string
   setEditorText: (text: string) => void
   editorRuns: ReturnType<typeof import('./previewRuns.ts').previewRuns>
+  comparison?: import('../worker/preview.worker.ts').Comparison
   peers?: string[]
   examples: string[]
   project: Project
@@ -174,7 +175,7 @@ export default function GlyphEditor(props: Props) {
           <p className="hint warn">현재 설정에서 남은 획이 없어요. 이 글자는 폰트에서 빠지고, 자모로 조합할 수 있으면 조합한 글자가 대신 들어가요.</p>
         )}
 
-        {cell && <SyllableComparison project={props.project} cell={cell} />}
+        {cell && <SyllableComparison project={props.project} cell={cell} comparison={props.comparison} />}
         {jamo && <p className="hint">{props.examples.length ? '이 자모가 실제로 쓰인 글자' : '현재 폰트에서 이 자모를 사용해 조합한 글자가 없어요.'}</p>}
         <label htmlFor="ge-preview-extra">미리보기에 글자 추가</label>
         <input id="ge-preview-extra" className="preview-text" type="text" spellCheck={false}

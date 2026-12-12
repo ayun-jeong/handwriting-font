@@ -1,24 +1,20 @@
-import { useMemo } from 'react'
 import { jamoCell } from '../core/compose.ts'
-import { buildGlyphSet, type SimpleGlyph } from '../core/glyphset.ts'
+import type { SimpleGlyph } from '../core/glyphset.ts'
 import { NO_ADJUST, svgPath } from '../core/layout.ts'
 import GlyphTile from './GlyphTile.tsx'
 import type { Project } from '../project.ts'
 
-type Props = { project: Project; cell: NonNullable<ReturnType<typeof jamoCell>> }
+type Props = { comparison?: import('../worker/preview.worker.ts').Comparison; project: Project; cell: NonNullable<ReturnType<typeof jamoCell>> }
 
-export default function SyllableComparison({ project, cell }: Props) {
+export default function SyllableComparison({ project, cell, comparison }: Props) {
   const { glyphs, adjust, settings } = project
-  const comparison = useMemo(() => {
-    const sources = Object.values(glyphs).map((g) => ({ key: g.char, kind: g.kind, outlines: g.outlines }))
-    return buildGlyphSet(sources, settings, adjust, { scope: 'compare', char: cell.ctx })
-  }, [glyphs, settings, adjust, cell.ctx])
-  const simple = comparison.glyphs.filter((g): g is SimpleGlyph => g.type === 'simple')
+  const simple = comparison?.glyphs.filter((g): g is SimpleGlyph => g.type === 'simple') ?? []
   const direct = simple.find((g) => g.unicode === cell.ctx.codePointAt(0))
-  const assembled = comparison.glyphs.find((g) => g.type === 'composite')
+  const assembled = comparison?.glyphs.find((g) => g.type === 'composite')
   const active = !adjust[cell.key]?.off && glyphs[cell.key]?.outlines.length
   const frame = (advance: number) => `${advance / 2 - 600} -1000 1200 1300`
 
+  if (!comparison) return <p className="hint" role="status">‘{cell.ctx}’ 비교 준비 중…</p>
   return <div className="syllable-comparison" role="group" aria-label={`${cell.ctx} 완성 글자 비교`}>
     <figure>
       <svg aria-hidden="true" viewBox={frame(direct?.advance ?? 1000)}>

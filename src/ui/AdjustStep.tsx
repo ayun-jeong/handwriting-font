@@ -18,7 +18,10 @@ type Props = {
   counts: Counts
   editorText: string
   setEditorText: (text: string) => void
-  peers: Map<string, string[]>
+  peers: string[]
+  editing: string | null
+  setEditing: (ch: string | null) => void
+  comparison?: import('../worker/preview.worker.ts').Comparison
   examples: Map<string, string[]>
   written: Set<string>
   composable: Set<string>
@@ -84,11 +87,10 @@ const GROUPS: { title: string; note?: string; items: SliderDef[] }[] = [
 
 type Filter = 'all' | 'hangul' | 'jamo' | 'latin' | 'off'
 
-export default function AdjustStep({ project, update, family, building, counts, editorText, setEditorText, peers, examples, written, composable, text, setText, onAdd, onNext }: Props) {
+export default function AdjustStep({ project, update, family, building, counts, editorText, setEditorText, editing, setEditing, comparison, peers, examples, written, composable, text, setText, onAdd, onNext }: Props) {
   const [size, setSize] = useState(40)
   const [filter, setFilter] = useState<Filter>('all')
   const [selected, setSelected] = useState<Set<string> | null>(null)
-  const [editing, setEditing] = useState<string | null>(null)
   const [tool, setTool] = useState<Tool>(null)
   const [brush, setBrush] = useState(10)
   const [showComposed, setShowComposed] = useState(false)
@@ -273,7 +275,7 @@ export default function AdjustStep({ project, update, family, building, counts, 
           key={editing}
           editorText={editorText} setEditorText={setEditorText} editorRuns={editorRuns}
           project={project}
-          peers={peers.get(editing)}
+          peers={peers.length ? peers : undefined} comparison={comparison}
           examples={examples.get(editing) ?? []}
           glyph={project.glyphs[editing]}
           order={list.map((g) => g.char)}
