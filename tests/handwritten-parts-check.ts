@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { fitHandwrittenParts } from '../src/core/handwrittenParts.ts'
+import { strokeWidth } from '../src/core/strokeWidth.ts'
+import { fitHandwrittenParts, verticalRoleWidths } from '../src/core/handwrittenParts.ts'
 import { bounds } from '../src/core/layout.ts'
 import type { Pt } from '../src/core/geometry.ts'
 import type { Outline } from '../src/core/tracer.ts'
@@ -23,3 +24,12 @@ assert.deepEqual(fitHandwrittenParts([], pieces, pieces, 1), pieces)
 const edited = new Map(pieces).set(initial, [rectangle(30, 60, 90, 100)])
 assert(bounds(fitHandwrittenParts(written, pieces, edited, 1).get(initial)!)[0] > left)
 console.log('PASS: learned initial proportions and spacing, preserved manual offset and fallback')
+
+// The three roles must retain distinct reference weights, including both pieces of ㄺ.
+const roles = [
+  [rectangle(0, 60, 42, 72), rectangle(12, 60, 20, 100)],
+  [rectangle(65, 55, 72, 100)],
+  [rectangle(5, 0, 24, 33), rectangle(45, 0, 67, 33)],
+]
+const roleWidths = verticalRoleWidths(roles.flat())
+roles.forEach((group, i) => assert.equal(roleWidths[i], strokeWidth(group)))

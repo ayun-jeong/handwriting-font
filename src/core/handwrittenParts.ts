@@ -1,6 +1,7 @@
 // Measure separable regions of directly written syllables. Coordinates in the small
 // ink map increase upwards, like the original font outlines.
 import { decompose, jamoCell, syllableParts, type Rect } from './compose.ts'
+import { strokeWidth } from './strokeWidth.ts'
 import { bounds, median } from './layout.ts'
 import { mapOutlines, type Outline } from './tracer.ts'
 
@@ -70,6 +71,35 @@ export function finalBands(outlines: Outline[]): [number, number] | null {
   const final = occupied(ink.rows, pair[0]), body = occupied(ink.rows, pair[1])
   if (!final || !body || body[1] <= final[3]) return null
   return [final[3] / N, body[1] / N]
+}
+
+/** Measure the three roles in a written vertical-vowel syllable with a final.
+ * Measure holes together with their outer contours. Skip roles joined across a cut.
+ */
+export function verticalRoleWidths(outlines: Outline[]): (number | null)[] {
+  const ink = inkMap(outlines)
+  const bands = split(ink, [0, 0, N, N], 1, N * .4)
+  if (!bands) return [null, null, null]
+  const body = split(ink, bands[1], 0, N * .5)
+  const regions = [body?.[0], body?.[1], bands[0]]
+  const contours = outlines.map((outline) => ({ outline, b: bounds([outline]) }))
+  return regions.map((region) => {
+    if (!region) return null
+    const selected: Outline[] = []
+    for (const { outline, b } of contours) {
+      const grid = (i: number) => {
+        const a = i % 2
+        return N * (b[i] - ink.box[a]) / Math.max(1, ink.box[a + 2] - ink.box[a])
+      }
+      const l = grid(0), low = grid(1), r = grid(2), top = grid(3)
+      // Ignore a one-cell overlap from rasterisation or off-curve control points.
+      if (r <= region[0] + 1 || top <= region[1] + 1 || l >= region[2] - 1 || low >= region[3] - 1) continue
+      if (l < region[0] - 1 || low < region[1] - 1 || r > region[2] + 1 || top > region[3] + 1) return null
+      selected.push(outline)
+    }
+    const width = strokeWidth(selected)
+    return width > 0 ? width : null
+  })
 }
 
 export function fitHandwrittenParts(written: { key: string; outlines: Outline[] }[], raw: Map<string, Outline[]>,

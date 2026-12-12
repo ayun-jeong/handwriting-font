@@ -5,7 +5,7 @@
 // 11,172-syllable font small (a few hundred KB instead of several MB).
 import { ALL_SYLLABLES, decompose, isJamoKey, isSyllable, resolveVariants, syllableParts, type Rect, type VariantId } from './compose.ts'
 import syllables from './data/syllables.json' with { type: 'json' }
-import { finalBands, fitHandwrittenParts } from './handwrittenParts.ts'
+import { finalBands, fitHandwrittenParts, verticalRoleWidths } from './handwrittenParts.ts'
 import { matchStroke, strokeWidth } from './strokeWidth.ts'
 import type { Kind, Pt } from './geometry.ts'
 import { MID, NO_ADJUST, SIDE, autoAlign, bounds, median, hangulSize, syllableSizeAxis, layoutGlyph, type GlyphAdjust, type Settings } from './layout.ts'
@@ -49,6 +49,28 @@ export function composedToFont([x, y]: Pt, s: Settings): Pt {
   return [500 + (cx - 500) * s.hangulScale, MID + (cy - MID) * s.hangulScale + s.hangulShift]
 }
 
+/** Offset in final font units; preserve the part's fitted box and check its resulting weight. */
+function matchPlacedStroke(placed: Outline[], target: number, strength: number): Outline[] {
+  const current = strokeWidth(placed)
+  const wanted = current + (target - current) * strength
+  const box = bounds(placed)
+  let result = placed, error = Math.abs(wanted - current), radius = (wanted - current) / 2
+  for (let attempt = 0; attempt < 4 && error > .6; attempt++) {
+    const shifted = matchStroke(placed, radius)
+    if (shifted === placed) break
+    const b = bounds(shifted)
+    if (b[2] <= b[0] || b[3] <= b[1]) break
+    const sx = (box[2] - box[0]) / (b[2] - b[0]), sy = (box[3] - box[1]) / (b[3] - b[1])
+    const fitted = mapOutlines(shifted, ([x, y]) => [box[0] + (x - b[0]) * sx, box[1] + (y - b[1]) * sy])
+    const residual = wanted - strokeWidth(fitted)
+    if (Math.abs(residual) >= error) break
+    error = Math.abs(residual)
+    result = fitted
+    radius += residual / 2
+  }
+  return result
+}
+
 export type GlyphSet = { glyphs: FontGlyph[]; written: Set<string>; composed: Set<string> }
 
 export function buildGlyphSet(sources: SourceGlyph[], s: Settings, adjust: Record<string, GlyphAdjust>, which: SyllableScope): GlyphSet {
@@ -74,10 +96,12 @@ export function buildGlyphSet(sources: SourceGlyph[], s: Settings, adjust: Recor
     const { v, t, type } = decompose(ch)
     return [`v${v}:t${t}`, `type${type}`]
   }
+  let brightWidths: (number | null)[] | undefined
   const penWidths: number[] = []
   for (const g of plain) {
     if (which.scope === 'compare' && !isSyllable(g.key) && g.key !== which.char) continue
     const laid = layoutGlyph({ char: g.key, kind: g.kind, outlines: g.outlines }, s, adjust[g.key], auto.get(g.key))
+    if (g.key === '밝' && s.weightMatch) brightWidths = verticalRoleWidths(laid.outlines)
     if (isSyllable(g.key)) {
       const group = syllableSizeAxis(g.key)
       const [left, bottom, right, top] = laid.bounds
@@ -232,6 +256,22 @@ export function buildGlyphSet(sources: SourceGlyph[], s: Settings, adjust: Recor
         const adjusted = sy * (1 + s.align * (Math.max(.75, Math.min(1.25, ratio)) - 1))
         transform.sy = Math.min(1.99, Math.round(adjusted * 16384) / 16384)
         transform.dy = Math.round(dy + (sy - transform.sy) * (final ? y0 : y1))
+      }
+    }
+    // The requested ㄺ pair uses the actual printed 밝 as its pen reference.
+    // Its three roles can have different pen widths after the final size transforms.
+    if (brightWidths && (ch === '맑' || ch === '랅')) {
+      for (const [i, transform] of transforms.entries()) {
+        const target = brightWidths[i]
+        if (!target) continue
+        const placed = mapOutlines(components[i].outlines, ([x, y]) => [
+          x * transform.sx + transform.dx, y * transform.sy + transform.dy,
+        ])
+        const corrected = matchPlacedStroke(placed, target, s.weightMatch)
+        if (corrected === placed) continue
+        const name = glyphName(ch) + '.part' + i
+        used.set(name, { type: 'simple', name, outlines: corrected, bounds: bounds(corrected), advance: 0 })
+        transforms[i] = { name, dx: 0, dy: 0, sx: 1, sy: 1 }
       }
     }
     composites.push({
